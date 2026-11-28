@@ -60,10 +60,21 @@ def test_trail_run_retains_its_own_sport_bucket(source_sport):
     assert training.normalize_activity(summary).sport == "trail_run"
 
 
-def test_unknown_sport_still_contributes_training_time():
+@pytest.mark.parametrize(
+    ("source_sport", "expected"),
+    [
+        ("Rowing", "rowing"),
+        ("BackcountrySki", "backcountry_ski"),
+        ("Stand Up Paddling", "stand_up_paddling"),
+        ("EBikeRide", "e_bike_ride"),
+        ("  Yoga ", "yoga"),
+    ],
+)
+def test_unknown_sport_keeps_its_own_bucket(source_sport, expected):
+    """Exercise 4: every sport is supported, not only the ones in the mapping."""
     summary = {
         "id": 43,
-        "sport_type": "FutureSport",
+        "sport_type": source_sport,
         "start_date": "2026-10-25T18:00:00Z",
         "moving_time": 900,
         "distance": 0,
@@ -71,7 +82,19 @@ def test_unknown_sport_still_contributes_training_time():
 
     activity = training.normalize_activity(summary)
 
-    assert (activity.sport, activity.moving_seconds, activity.distance_meters) == ("other", 900, 0)
+    assert (activity.sport, activity.moving_seconds, activity.distance_meters) == (expected, 900, 0)
+
+
+@pytest.mark.parametrize("source_sport", ["", "   "])
+def test_blank_sport_falls_back_to_other(source_sport):
+    summary = {
+        "id": 46,
+        "sport_type": source_sport,
+        "start_date": "2026-10-25T18:00:00Z",
+        "moving_time": 600,
+    }
+
+    assert training.normalize_activity(summary).sport == "other"
 
 
 @pytest.mark.parametrize(

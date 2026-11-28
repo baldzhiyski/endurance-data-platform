@@ -34,6 +34,8 @@ To add a dependency, run `uv add <package>` or `uv add --dev <package>`. Do not 
 
 For the dashboard, start the backend as above. In a second terminal, from `frontend`, run `npm ci` once and then `npm run dev`. Vite serves the UI and forwards `/api` to port 8000.
 
+When you change a response schema in `endurance/api/schemas.py`, run `npm run api:types` from `frontend` while the backend is running. It regenerates `src/api/schema.d.ts` from `/openapi.json`. If the frontend no longer matches the API, `npm run build` then fails at compile time instead of at runtime.
+
 ## Project layout
 
 ```text
@@ -44,14 +46,14 @@ backend/
     main.py               assembles the app: routers, dashboard mount
     domain/training.py    training rules in plain Python
     sources/demo.py       synthetic activity summaries
-    api/                  routers and response schemas (exercises 2–3)
+    api/                  routers (health, demo) and Pydantic response schemas
   tests/
     domain/               rules, no HTTP
     api/                  HTTP behavior through TestClient
 frontend/src/
   main.tsx                bootstrap only
   app/                    App shell and MUI theme
-  api/                    client.ts (all fetch calls) and response types
+  api/                    client.ts (all fetch calls) and types generated from OpenAPI
   features/training/      the week chart, session list and sport palette
   lib/format.ts           duration, date and distance formatting
 ```
@@ -62,12 +64,20 @@ Tests mirror the package. When a domain test fails, the bug is in a rule. When o
 
 `pyproject.toml` replaces `requirements.txt` and `setup.cfg`. It lists the allowed version ranges, and `uv.lock` pins the versions that were tested. CI and Docker run `uv sync --locked`. If the lockfile does not match `pyproject.toml`, the run fails rather than quietly installing different versions.
 
-## Python exercises
+## Roadmap and tickets
 
-You write the Python, and each exercise comes with a spec test. Run the spec, predict which tests fail, and make it pass. Add one edge-case test of your own. Then ask for a review.
+The work is tracked as [GitHub issues](https://github.com/baldzhiyski/endurance-data-platform/issues), one milestone per slice:
 
-1. ✅ **App factory and dashboard mount.** Spec: `tests/api/test_dashboard.py`. The contract and hints are in the `TODO(me)` block in `endurance/main.py`. When it passes, run `npm run build` in `frontend`, then `uv run uvicorn endurance.main:app` and open `/`.
-2. **Routers.** Move the health and demo routes into `endurance/api/health.py` and `endurance/api/demo.py` with `APIRouter`. This is a pure refactor, so the existing tests are the spec and should stay green after every step.
-3. **Response schemas.** Replace the long `dict[...]` return annotation of the demo route with Pydantic models in `endurance/api/schemas.py` and `response_model`. `/docs` then documents the real response, and the frontend types can be generated from `/openapi.json`.
+| Slice | Theme |
+|---|---|
+| 1 ✅ | Load demo, weekly totals, session drill-down, one Docker image |
+| 2 | Reporting depth: weeks and months, richer metrics, trends, workload ratio, configuration |
+| 3 | PostgreSQL persistence: SQLAlchemy, Alembic, repositories, dependency injection |
+| 4 | Strava connector: OAuth2, rate limits, mocked HTTP tests |
+| 5 | Data engineering: raw, staging and mart layers, dbt, quality checks, Dagster, Parquet streams |
+| 6 | Multi-athlete and production: accounts, training load, Redis cache, observability |
+| 7 | AI and agentic features: MCP server, grounded Q&A agent, structured summaries, anomaly detection, evals, guardrails |
+
+Each slice ships with failing spec tests that define "done". Run `uv run pytest -q`, pick a ticket and make its tests pass.
 
 The demo data validates software behavior. It makes no claims about actual training.
