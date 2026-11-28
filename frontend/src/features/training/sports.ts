@@ -9,3 +9,9 @@ export const sports = {
 
 export type Sport = keyof typeof sports;
 export const sportKeys = Object.keys(sports) as Sport[];
+
+// The API sends `sport` as a plain string, so a sport the UI does not know yet
+// falls back to "Other" instead of crashing the page.
+export function sportInfo(sport: string) {
+  return sport in sports ? sports[sport as Sport] : sports.other;
+}

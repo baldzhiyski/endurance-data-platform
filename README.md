@@ -11,7 +11,7 @@ docker build -t endurance-data-platform .
 docker run --rm -p 127.0.0.1:8000:8000 endurance-data-platform
 ```
 
-Open [the API docs](http://127.0.0.1:8000/docs) and try `GET /api/demo/weeks`. Until exercise 1 is done, `/` returns a placeholder instead of the dashboard.
+Open [the dashboard](http://127.0.0.1:8000/) and press **Load demo**, or try `GET /api/demo/weeks` in [the API docs](http://127.0.0.1:8000/docs).
 
 ## Develop
 
@@ -26,8 +26,6 @@ From `backend`:
 ```powershell
 uv sync                    # create .venv from uv.lock (the first time and after pulls)
 uv run pytest -q           # tests; add -x to stop at the first failure
-uv run ruff format .       # format the code
-uv run ruff check .        # lint: likely bugs, import order, old syntax
 uv run mypy                # type check, strict mode
 uv run uvicorn endurance.main:app --reload
 ```
@@ -40,7 +38,7 @@ For the dashboard, start the backend as above. In a second terminal, from `front
 
 ```text
 backend/
-  pyproject.toml          dependencies and tool settings (pytest, ruff, mypy)
+  pyproject.toml          dependencies and tool settings (pytest, mypy)
   uv.lock                 exact versions of every package, committed
   endurance/
     main.py               assembles the app: routers, dashboard mount
@@ -68,8 +66,7 @@ Tests mirror the package. When a domain test fails, the bug is in a rule. When o
 
 You write the Python, and each exercise comes with a spec test. Run the spec, predict which tests fail, and make it pass. Add one edge-case test of your own. Then ask for a review.
 
-0. **Lint warm-up (10 min).** Run `uv run ruff format .`, then `uv run ruff check --fix .`, and read `git diff`. Fix the remaining long lines by hand. Why can't the formatter split the long f-strings?
-1. **App factory and dashboard mount.** Spec: `tests/api/test_dashboard.py`. The contract and hints are in the `TODO(me)` block in `endurance/main.py`. When it passes, run `npm run build` in `frontend`, then `uv run uvicorn endurance.main:app` and open `/`.
+1. ✅ **App factory and dashboard mount.** Spec: `tests/api/test_dashboard.py`. The contract and hints are in the `TODO(me)` block in `endurance/main.py`. When it passes, run `npm run build` in `frontend`, then `uv run uvicorn endurance.main:app` and open `/`.
 2. **Routers.** Move the health and demo routes into `endurance/api/health.py` and `endurance/api/demo.py` with `APIRouter`. This is a pure refactor, so the existing tests are the spec and should stay green after every step.
 3. **Response schemas.** Replace the long `dict[...]` return annotation of the demo route with Pydantic models in `endurance/api/schemas.py` and `response_model`. `/docs` then documents the real response, and the frontend types can be generated from `/openapi.json`.
 

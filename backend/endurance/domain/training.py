@@ -67,7 +67,9 @@ def normalize_activity(summary: ActivitySummary) -> Activity:
 
     average_speed_meters_per_second = summary.get("average_speed")
     if average_speed_meters_per_second is not None and average_speed_meters_per_second < 0:
-        raise ValueError(f"Negative average_speed is not allowed: {average_speed_meters_per_second}")
+        raise ValueError(
+            f"Negative average_speed is not allowed: {average_speed_meters_per_second}"
+        )
 
     average_heart_rate_bpm = summary.get("average_heart_rate")
     if average_heart_rate_bpm is not None and average_heart_rate_bpm < 0:
@@ -105,6 +107,7 @@ class TrainingWeek(TypedDict):
     seconds_by_sport: dict[str, int]
     activities: tuple[Activity, ...]
 
+
 def summarize_weeks(
     activities: Iterable[Activity], reporting_timezone: ZoneInfo
 ) -> list[TrainingWeek]:
@@ -127,7 +130,8 @@ def summarize_weeks(
             seconds_by_sport[activity.sport] += activity.moving_seconds
 
         sorted_activities = sorted(
-            week_activities, key=lambda activity: (-activity.started_at.timestamp(), activity.source_id)
+            week_activities,
+            key=lambda activity: (-activity.started_at.timestamp(), activity.source_id),
         )
 
         training_weeks.append(

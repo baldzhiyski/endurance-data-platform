@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -32,7 +34,7 @@ def test_demo_report_matches_hand_calculated_totals(client):
     assert [activity["source_id"] for activity in week["activities"]] == [10, 9, 8, 7]
     session = week["activities"][0]
     assert session["sport"] == "run"
-    assert session["started_at"] == "2026-11-01T14:00:00+00:00"
+    assert datetime.fromisoformat(session["started_at"]) == datetime(2026, 11, 1, 14, tzinfo=UTC)
     assert session["moving_seconds"] == 1500
     assert session["distance_meters"] == 4200.0
 

@@ -102,7 +102,9 @@ def test_week_boundary_uses_local_date_and_totals_match_drilldown():
     same_start = _activity(3, "run", boundary.started_at, 1500, 4200)
     strength = _activity(4, "strength", datetime(2026, 10, 28, 17, 15, tzinfo=UTC), 2400, None)
 
-    weeks = training.summarize_weeks(iter([previous, same_start, boundary, strength]), ZoneInfo("Europe/Berlin"))
+    weeks = training.summarize_weeks(
+        iter([previous, same_start, boundary, strength]), ZoneInfo("Europe/Berlin")
+    )
 
     assert [week["week_start"] for week in weeks] == [date(2026, 10, 26), date(2026, 10, 19)]
     assert weeks[0]["seconds_by_sport"] == {"run": 3300, "strength": 2400}

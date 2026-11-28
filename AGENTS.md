@@ -5,7 +5,7 @@ A private multisport training review. Athletes compare weekly and monthly traini
 ## Status
 
 - **Done:** public repository and local clone. The owner approved the first-slice split and chose Strava as the sole real activity source. On 2026-11-28 the agent reorganised the repository: uv with `pyproject.toml`/`uv.lock`, ruff, strict mypy, layered packages (`domain`, `sources`, `api`) and a frontend split into `app`, `api`, `features` and `lib`. Owner code was moved, not changed. The Docker image builds and serves both API routes.
-- **Now:** first slice, Load demo → weekly totals → session drill-down. Exercises 0–3 in the README. Exercise 1, the app factory and dashboard mount, has a failing spec in `backend/tests/api/test_dashboard.py` and a `TODO(me)` contract in `main.py`. The dashboard root still returns a placeholder.
+- **Now:** first slice, Load demo → weekly totals → session drill-down. Exercise 1 is done: the owner wrote `create_app` with the dashboard mount, the agent fixed the definition order, `pathlib.Path`, the `parents[2]` path and the placeholder route on request, and Docker serves the dashboard at `/`. Remaining: exercise 2 (routers) and 3 (Pydantic schemas) in the README.
 - **Next:** after exercise 3, generate the frontend types from `/openapi.json`, close the slice, and then plan slice 2: monthly totals and richer metrics. That slice brings the advanced dashboard design.
 - **Written by me (owner):** the activity model and extra metrics; the original normalization and weekly aggregation; the expanded synthetic fixtures; the FastAPI app, health route, and initial demo route and serializer.
 
@@ -23,9 +23,9 @@ As of 2026-11-28, the owner writes all Python application code, including glue, 
 
 ## Layout and commands
 
-- `backend/pyproject.toml` and `uv.lock`: dependencies and pytest/ruff/mypy settings. Behind a TLS-inspecting company proxy, uv needs `UV_NATIVE_TLS=1`.
+- `backend/pyproject.toml` and `uv.lock`: dependencies and pytest/mypy settings. Behind a TLS-inspecting company proxy, uv needs `UV_NATIVE_TLS=1`.
 - `backend/endurance/`: `main.py` assembles the app. `domain/training.py` holds the rules and must not import FastAPI. `sources/demo.py` holds the synthetic fixtures. `api/` holds the routers and schemas.
-- `backend/tests/{domain,api}/`: mirrors the package. From `backend`: `uv sync`, `uv run pytest -q`, `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`.
+- `backend/tests/{domain,api}/`: mirrors the package. From `backend`: `uv sync`, `uv run pytest -q`, `uv run mypy`. The owner does not want lint tasks: ruff is optional, outside CI, and never an exercise.
 - `frontend/src/`: `app/` shell and theme, `api/` client and types, `features/training/` components, `lib/` formatting. From `frontend`: `npm ci`, `npm run build`.
 - From the root: `docker build -t endurance-data-platform .` and `docker run --rm -p 127.0.0.1:8000:8000 endurance-data-platform`.
 
