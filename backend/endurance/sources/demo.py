@@ -1,6 +1,6 @@
 """Invented activity summaries for the local demo and repeatable tests."""
 
-from endurance.training import ActivitySummary
+from endurance.domain.training import ActivitySummary
 
 DEMO_ACTIVITIES: tuple[ActivitySummary, ...] = (
     {"id": 1, "sport_type": "Run", "start_date": "2026-10-06T16:30:00Z", "moving_time": 2400, "average_speed": 1.5, "average_heart_rate": 150.0, "maximum_heart_rate": 180.0, "minimum_heart_rate": 60.0, "distance": 6800.0, "elevation_gain": 100.0, "elevation_loss": 80.0},

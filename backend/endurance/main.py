@@ -3,8 +3,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import uvicorn
 from fastapi import FastAPI, HTTPException
 
-from endurance.demo_data import DEMO_ACTIVITIES
-from endurance.training import normalize_activity, summarize_weeks
+from endurance.sources.demo import DEMO_ACTIVITIES
+from endurance.domain.training import normalize_activity, summarize_weeks
 
 app = FastAPI(
     title="Endurance Data Platform",
@@ -61,6 +61,27 @@ def demo_weeks(timezone: str = "Europe/Berlin") -> dict[
     }
 
 
+# TODO(me) Exercise 1: app factory + dashboard mount. Spec: tests/api/test_dashboard.py
+#
+# Contract:
+#   create_app(dashboard_dir: Path | None = None) -> FastAPI
+#   - builds a fresh FastAPI app, registers the API routes, then mounts the
+#     dashboard folder at "/" so index.html and /assets/... are served
+#   - None means "the real build": frontend/dist, located relative to THIS file
+#     (hint: Path(__file__).resolve().parents[...]); never rely on the cwd
+#   - a missing folder must not crash startup: the API still works
+#   Keep a module-level `app = create_app()` so `uvicorn endurance.main:app` works.
+#
+# Hints, in order:
+#   1. Your routes use the @app decorator, which needs `app` to exist at import
+#      time. Inside a factory there is no global app yet. Look at
+#      app.add_api_route(...) or, better, fastapi.APIRouter + app.include_router.
+#   2. fastapi.staticfiles.StaticFiles(directory=..., html=True). What does
+#      html=True change? What does it do when the directory does not exist?
+#   3. Order matters: a mount at "/" matches every path. Register it last.
+#   4. When the mount works, delete the placeholder route below.
+# Predict before running: which of the 4 dashboard tests pass with a correct
+# mount but no missing-folder check?
 @app.get("/", status_code=200)
 def serve_dashboard() -> dict[str, str]:
     """Serve the built dashboard if it exists, otherwise return a placeholder."""

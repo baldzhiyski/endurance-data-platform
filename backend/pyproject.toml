@@ -1,0 +1,44 @@
+# One file for the Python project: metadata, dependencies and tool settings.
+# uv reads it and records the exact resolved versions in uv.lock.
+
+[project]
+name = "endurance"
+version = "0.1.0"
+description = "Weekly and monthly multisport training review."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.121.3",
+    "tzdata>=2025.2",
+    "uvicorn>=0.38.0",
+]
+
+[tool.uv]
+# An application, not a library: uv installs the dependencies, not the package.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--strict-markers", "-p", "no:cacheprovider"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: pycodestyle and pyflakes, I: import order, B: likely bugs,
+# UP: modern syntax, SIM: simpler code, RUF: Ruff's own checks.
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["endurance"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]

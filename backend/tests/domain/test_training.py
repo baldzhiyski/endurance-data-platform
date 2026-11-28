@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from endurance import training
+from endurance.domain import training
 
 
 def _activity(
