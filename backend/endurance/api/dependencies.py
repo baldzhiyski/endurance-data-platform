@@ -6,7 +6,7 @@ in as a parameter. Routes declare what they need; FastAPI builds it.
 
 from collections.abc import AsyncIterator
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, HTTPException, Query
@@ -33,9 +33,9 @@ def reporting_timezone(
 
     Uses the ?timezone= query parameter when given, otherwise the configured
     default (ENDURANCE_DEFAULT_TIMEZONE, Europe/Berlin unless changed).
-        /api/demo/report                   -> Europe/Berlin
-        /api/demo/report?timezone=UTC      -> UTC
-        /api/demo/report?timezone=Mars/Base -> 422 response
+        /api/report                   -> Europe/Berlin
+        /api/report?timezone=UTC      -> UTC
+        /api/report?timezone=Mars/Base -> 422 response
     """
     name = timezone or settings.default_timezone
     try:
@@ -51,8 +51,11 @@ def reporting_timezone(
 ReportingTimezone = Annotated[ZoneInfo, Depends(reporting_timezone)]
 
 
-# The demo dashboard shows one athlete. Accounts arrive in slice 6.
+# This local app has one athlete until accounts arrive in slice 6.
 DEMO_ATHLETE_ID = 1
+
+# Where a report's activities come from: the generated season, or Strava.
+Source = Literal["demo", "strava"]
 
 
 @lru_cache
@@ -80,15 +83,20 @@ async def activity_repository(settings: SettingsDep) -> AsyncIterator[ActivityRe
 Repository = Annotated[ActivityRepository, Depends(activity_repository)]
 
 
-async def demo_activities(repository: Repository) -> tuple[Activity, ...]:
-    """All activities of the demo athlete, from whichever repository is active.
+async def report_activities(
+    repository: Repository,
+    source: Annotated[
+        Source, Query(description="demo: the generated season, strava: synced")
+    ] = "demo",
+) -> tuple[Activity, ...]:
+    """The athlete's activities from one source, from whichever repository is active.
 
     Async because loading means waiting for the database. The routes that use
     the result stay plain `def`: FastAPI runs those in a thread pool, so their
     CPU-heavy report calculations never block the event loop.
     """
-    return tuple(await repository.list_activities(DEMO_ATHLETE_ID))
+    return tuple(await repository.list_activities(DEMO_ATHLETE_ID, source))
 
 
 # Route parameter type that receives the activities to report on.
-DemoActivities = Annotated[tuple[Activity, ...], Depends(demo_activities)]
+ReportActivities = Annotated[tuple[Activity, ...], Depends(report_activities)]

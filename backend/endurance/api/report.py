@@ -1,4 +1,8 @@
-"""Routes over the demo source: a generated season, or fixtures in tests."""
+"""Training reports and single activities, from the demo season or from Strava.
+
+GET /api/report?source=demo&period=week      weeks, totals, trends, workload
+GET /api/activities/1042?source=demo         one activity
+"""
 
 from dataclasses import asdict
 from datetime import date
@@ -8,9 +12,10 @@ from fastapi import APIRouter, HTTPException, Query
 
 from endurance.api.dependencies import (
     DEMO_ATHLETE_ID,
-    DemoActivities,
+    ReportActivities,
     ReportingTimezone,
     Repository,
+    Source,
 )
 from endurance.api.schemas import (
     ActivityOut,
@@ -22,13 +27,14 @@ from endurance.api.schemas import (
 )
 from endurance.domain import reports
 
-demo_router = APIRouter(prefix="/api/demo", tags=["demo"])
+report_router = APIRouter(prefix="/api", tags=["reports"])
 
 
-@demo_router.get("/report")
-def demo_report(
-    activities: DemoActivities,
+@report_router.get("/report")
+def report(
+    activities: ReportActivities,
     zone: ReportingTimezone,
+    source: Source = "demo",
     period: reports.Period = "week",
     start: Annotated[date | None, Query(description="First local day, inclusive")] = None,
     end: Annotated[date | None, Query(description="Last local day, inclusive")] = None,
@@ -60,7 +66,7 @@ def demo_report(
             load = [LoadPointOut(**asdict(point)) for point in history]
 
     return ReportOut(
-        source="synthetic",
+        source=source,
         timezone=zone.key,
         period=period,
         workload=workload,
@@ -69,13 +75,13 @@ def demo_report(
     )
 
 
-@demo_router.get("/activities/{source_id}")
-async def demo_activity(source_id: int, repository: Repository) -> ActivityOut:
+@report_router.get("/activities/{source_id}")
+async def activity(source_id: int, repository: Repository, source: Source = "demo") -> ActivityOut:
     """One session, for the dashboard's detail drawer. Only waiting, no heavy work: async."""
-    activity = await repository.get_activity(DEMO_ATHLETE_ID, source_id)
-    if activity is None:
+    found = await repository.get_activity(DEMO_ATHLETE_ID, source, source_id)
+    if found is None:
         raise HTTPException(status_code=404, detail=f"Activity {source_id} not found.")
-    return ActivityOut.model_validate(activity)
+    return ActivityOut.model_validate(found)
 
 
 def _period_out(report: reports.PeriodReport, trend: reports.Trend) -> PeriodOut:

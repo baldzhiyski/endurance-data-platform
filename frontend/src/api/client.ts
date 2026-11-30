@@ -19,24 +19,25 @@ async function getJson<T>(path: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export type ReportQuery = { period: Period; start?: string; end?: string };
+export type Source = Report['source'];
+export type ReportQuery = { source: Source; period: Period; start?: string; end?: string };
 
 export function useReport(query: ReportQuery) {
-  const params = new URLSearchParams({ period: query.period });
+  const params = new URLSearchParams({ source: query.source, period: query.period });
   if (query.start) params.set('start', query.start);
   if (query.end) params.set('end', query.end);
   return useQuery({
     queryKey: ['report', query],
-    queryFn: () => getJson<Report>(`/api/demo/report?${params}`),
+    queryFn: () => getJson<Report>(`/api/report?${params}`),
     // Refetch keeps the frame: show the previous report while the next one loads.
     placeholderData: keepPreviousData,
   });
 }
 
-export function useActivity(sourceId: number | undefined) {
+export function useActivity(source: Source, sourceId: number | undefined) {
   return useQuery({
-    queryKey: ['activity', sourceId],
-    queryFn: () => getJson<Activity>(`/api/demo/activities/${sourceId}`),
+    queryKey: ['activity', source, sourceId],
+    queryFn: () => getJson<Activity>(`/api/activities/${sourceId}?source=${source}`),
     enabled: sourceId !== undefined,
   });
 }
@@ -56,6 +57,28 @@ export function useDisconnectStrava() {
       const response = await fetch('/api/strava/connection', { method: 'DELETE' });
       if (!response.ok) throw new ApiError('Could not disconnect Strava. Try again.');
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['strava-status'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['strava-status'] });
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+    },
+  });
+}
+
+export type SyncResult = { fetched: number; saved: number; skipped: number };
+
+/** Import recent Strava activities, then reload every report so the new data shows. */
+export function useSyncStrava() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (days: number) => {
+      const response = await fetch(`/api/strava/sync?days=${days}`, { method: 'POST' });
+      const body: unknown = await response.json().catch(() => undefined);
+      if (!response.ok) {
+        const detail = typeof body === 'object' && body !== null && 'detail' in body ? body.detail : undefined;
+        throw new ApiError(typeof detail === 'string' ? detail : 'The Strava sync failed. Try again.');
+      }
+      return body as SyncResult;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['report'] }),
   });
 }

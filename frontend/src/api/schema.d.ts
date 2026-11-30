@@ -24,7 +24,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/demo/report": {
+    "/api/report": {
         parameters: {
             query?: never;
             header?: never;
@@ -32,10 +32,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Demo Report
+         * Report
          * @description Weeks or months with totals, derived metrics, trends and the workload ratio.
          */
-        get: operations["demo_report_api_demo_report_get"];
+        get: operations["report_api_report_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -44,7 +44,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/demo/activities/{source_id}": {
+    "/api/activities/{source_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -52,10 +52,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Demo Activity
+         * Activity
          * @description One session, for the dashboard's detail drawer. Only waiting, no heavy work: async.
          */
-        get: operations["demo_activity_api_demo_activities__source_id__get"];
+        get: operations["activity_api_activities__source_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -124,6 +124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/strava/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync
+         * @description Import recent activities. Safe to repeat: known activities are updated, not copied.
+         */
+        post: operations["sync_api_strava_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/strava/connection": {
         parameters: {
             query?: never;
@@ -136,7 +156,7 @@ export interface paths {
         post?: never;
         /**
          * Disconnect
-         * @description Revoke the app's access at Strava, then delete the stored tokens.
+         * @description Revoke the app's access at Strava, then delete the tokens and the imported activities.
          */
         delete: operations["disconnect_api_strava_connection_delete"];
         options?: never;
@@ -232,14 +252,14 @@ export interface components {
         };
         /**
          * ReportOut
-         * @description Response of GET /api/demo/report.
+         * @description Response of GET /api/report.
          */
         ReportOut: {
             /**
              * Source
-             * @constant
+             * @enum {string}
              */
-            source: "synthetic";
+            source: "demo" | "strava";
             /** Timezone */
             timezone: string;
             /**
@@ -288,6 +308,25 @@ export interface components {
             strava_athlete_id?: number | null;
             /** Scope */
             scope?: string | null;
+        };
+        /** SyncOut */
+        SyncOut: {
+            /** Fetched */
+            fetched: number;
+            /** Saved */
+            saved: number;
+            /** Skipped */
+            skipped: number;
+            /**
+             * After
+             * Format: date-time
+             */
+            after: string;
+            /**
+             * Before
+             * Format: date-time
+             */
+            before: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -346,9 +385,11 @@ export interface operations {
             };
         };
     };
-    demo_report_api_demo_report_get: {
+    report_api_report_get: {
         parameters: {
             query?: {
+                /** @description demo: the generated season, strava: synced */
+                source?: "demo" | "strava";
                 period?: "week" | "month";
                 /** @description First local day, inclusive */
                 start?: string | null;
@@ -383,9 +424,11 @@ export interface operations {
             };
         };
     };
-    demo_activity_api_demo_activities__source_id__get: {
+    activity_api_activities__source_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                source?: "demo" | "strava";
+            };
             header?: never;
             path: {
                 source_id: number;
@@ -477,6 +520,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_api_strava_sync_post: {
+        parameters: {
+            query?: {
+                /** @description How far back to import */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncOut"];
                 };
             };
             /** @description Validation Error */

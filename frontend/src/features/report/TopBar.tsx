@@ -1,10 +1,13 @@
 import { TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { type Source, useStravaStatus } from '../../api/client';
 import type { Period } from '../../api/types';
 import { StravaConnect } from '../strava/StravaConnect';
 
 export type Range = { start?: string; end?: string };
 
 type Props = {
+  source: Source;
+  onSource: (source: Source) => void;
   period: Period;
   range: Range;
   onPeriod: (period: Period) => void;
@@ -24,7 +27,9 @@ const PRESETS = [
  * The sticky bar at the top: brand on the left, then every filter in one row.
  * All panels below show the same slice, so their numbers always agree.
  */
-export function TopBar({ period, range, onPeriod, onRange }: Props) {
+export function TopBar({ source, onSource, period, range, onPeriod, onRange }: Props) {
+  const strava = useStravaStatus();
+  const stravaConnected = strava.data?.connected === true;
   const presetStarts = Object.fromEntries(
     PRESETS.map((p) => [p.key, p.weeks === undefined ? undefined : mondayWeeksAgo(p.weeks - 1)]),
   );
@@ -38,6 +43,13 @@ export function TopBar({ period, range, onPeriod, onRange }: Props) {
           <span>Endurance<span className="brand__thin"> Data Platform</span></span>
         </a>
         <div className="filters" role="search" aria-label="Report filters">
+          {/* The data switch only matters once there is Strava data to switch to. */}
+          {(stravaConnected || source === 'strava') && (
+            <ToggleButtonGroup size="small" exclusive value={source} onChange={(_, v: Source | null) => v && onSource(v)} aria-label="Data">
+              <ToggleButton value="demo">Demo season</ToggleButton>
+              <ToggleButton value="strava">My Strava</ToggleButton>
+            </ToggleButtonGroup>
+          )}
           <ToggleButtonGroup size="small" exclusive value={period} onChange={(_, v: Period | null) => v && onPeriod(v)} aria-label="Group by">
             <ToggleButton value="week">Weeks</ToggleButton>
             <ToggleButton value="month">Months</ToggleButton>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Button, Menu, MenuItem, Tooltip } from '@mui/material';
-import { useDisconnectStrava, useStravaStatus } from '../../api/client';
+import { Alert, Button, Divider, Menu, MenuItem, Snackbar, Tooltip } from '@mui/material';
+import { useDisconnectStrava, useStravaStatus, useSyncStrava } from '../../api/client';
+import { useUrlState } from '../../app/useUrlState';
 
 // Strava's brand orange and its chevron mark (path from the Simple Icons set).
 const STRAVA_ORANGE = '#fc4c02';
@@ -20,11 +21,15 @@ export function StravaMark({ size = 18, color = 'currentColor' }: { size?: numbe
  *   not set up    greyed out, the tooltip says which file to fill in
  *   not connected the orange "Connect with Strava" button, a plain link, so the
  *                 browser goes to Strava's approval page and comes back
- *   connected     a badge; clicking it offers "Disconnect"
+ *   connected     a badge; its menu offers "Sync" (import the last 180 days,
+ *                 then show "My Strava") and "Disconnect"
  */
 export function StravaConnect() {
   const status = useStravaStatus();
   const disconnect = useDisconnectStrava();
+  const sync = useSyncStrava();
+  const url = useUrlState();
+  const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
   if (status.isPending || status.error) return null;
@@ -56,16 +61,41 @@ export function StravaConnect() {
         startIcon={<StravaMark color={STRAVA_ORANGE} />}
         aria-haspopup="menu"
       >
-        Strava connected
+        {sync.isPending ? 'Syncing…' : 'Strava connected'}
       </Button>
       <Menu anchorEl={menuAnchor} open={menuAnchor !== null} onClose={() => setMenuAnchor(null)}>
         <MenuItem
+          disabled={sync.isPending}
+          onClick={() => {
+            setMenuAnchor(null);
+            sync.mutate(180, {
+              onSuccess: (result) => {
+                const skipped = result.skipped ? `, ${result.skipped} skipped` : '';
+                setNotice({ ok: true, text: `Imported ${result.saved} activities from the last 180 days${skipped}.` });
+                url.update({ source: 'strava', selected: undefined });
+              },
+              onError: (error) => setNotice({ ok: false, text: error.message }),
+            });
+          }}
+        >
+          {sync.isPending ? 'Syncing…' : 'Sync last 180 days'}
+        </MenuItem>
+        <Divider />
+        <MenuItem
           disabled={disconnect.isPending}
-          onClick={() => disconnect.mutate(undefined, { onSettled: () => setMenuAnchor(null) })}
+          onClick={() =>
+            disconnect.mutate(undefined, {
+              onSuccess: () => url.update({ source: undefined, selected: undefined }),
+              onSettled: () => setMenuAnchor(null),
+            })
+          }
         >
           Disconnect Strava
         </MenuItem>
       </Menu>
+      <Snackbar open={notice !== undefined} autoHideDuration={6000} onClose={() => setNotice(undefined)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+        {notice ? <Alert severity={notice.ok ? 'success' : 'error'} variant="filled" onClose={() => setNotice(undefined)}>{notice.text}</Alert> : undefined}
+      </Snackbar>
     </>
   );
 }

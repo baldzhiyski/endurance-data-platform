@@ -1,17 +1,17 @@
 import { Alert, Drawer, IconButton, Skeleton, Typography } from '@mui/material';
-import { useActivity } from '../../api/client';
+import { type Source, useActivity } from '../../api/client';
 import { bpm, dateTime, duration, effort, km, meters } from '../../lib/format';
 import { sportInfo } from './sports';
 
-type Props = { sourceId: number | undefined; timezone: string; onClose: () => void };
+type Props = { source: Source; sourceId: number | undefined; timezone: string; onClose: () => void };
 
 /**
  * Side panel with every recorded metric of one session. It loads the session
- * from /api/demo/activities/{id}, so a shared link with ?activity=9 opens it
+ * from /api/activities/{id}, so a shared link with ?activity=1042 opens it
  * directly.
  */
-export function ActivityDrawer({ sourceId, timezone, onClose }: Props) {
-  const { data: activity, error, isPending } = useActivity(sourceId);
+export function ActivityDrawer({ source, sourceId, timezone, onClose }: Props) {
+  const { data: activity, error, isPending } = useActivity(source, sourceId);
   const open = sourceId !== undefined;
   // Prefer distance / time, as the session list does; fall back to the recorded average.
   const speed = activity

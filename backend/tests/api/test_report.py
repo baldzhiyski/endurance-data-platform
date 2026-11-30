@@ -1,12 +1,12 @@
 """Spec for slice 2, task 2.7: report and activity endpoints.
 
-GET /api/demo/report?period=week|month&start=YYYY-MM-DD&end=YYYY-MM-DD&timezone=...
+GET /api/report?period=week|month&start=YYYY-MM-DD&end=YYYY-MM-DD&timezone=...
     period defaults to "week"; start and end are optional and inclusive local dates.
     Workload is computed from ALL activities up to as_of (chronic load needs the
     28 days before `start`). as_of is `end` if given, else the newest activity's
     local date. workload is null when there are no activities.
 
-GET /api/demo/activities/{source_id}
+GET /api/activities/{source_id}
     One activity in the ActivityOut shape, or 404.
 
 The JSON keys below are the contract the dashboard is built against.
@@ -41,13 +41,13 @@ SPORT_KEYS = {
 
 
 def test_weekly_report_contract_and_values(client):
-    response = client.get("/api/demo/report")
+    response = client.get("/api/report")
 
     assert response.status_code == 200, response.text
     report = response.json()
     assert set(report) == REPORT_KEYS
     assert (report["source"], report["timezone"], report["period"]) == (
-        "synthetic",
+        "demo",
         "Europe/Berlin",
         "week",
     )
@@ -82,7 +82,7 @@ def test_weekly_report_contract_and_values(client):
 
 
 def test_monthly_report(client):
-    report = client.get("/api/demo/report", params={"period": "month"}).json()
+    report = client.get("/api/report", params={"period": "month"}).json()
 
     assert report["period"] == "month"
     assert [(p["start"], p["end"]) for p in report["periods"]] == [
@@ -95,7 +95,7 @@ def test_monthly_report(client):
 
 def test_date_range_filters_periods_but_not_workload_history(client):
     params = {"start": "2026-10-12", "end": "2026-10-25"}
-    report = client.get("/api/demo/report", params=params).json()
+    report = client.get("/api/report", params=params).json()
 
     assert [p["start"] for p in report["periods"]] == ["2026-10-19", "2026-10-12"]
     assert [p["moving_seconds"] for p in report["periods"]] == [7800, 10800]
@@ -108,7 +108,7 @@ def test_date_range_filters_periods_but_not_workload_history(client):
 
 def test_range_without_activities_returns_empty_periods(client):
     params = {"start": "2027-01-01", "end": "2027-01-31"}
-    report = client.get("/api/demo/report", params=params).json()
+    report = client.get("/api/report", params=params).json()
 
     assert report["periods"] == []
     assert report["load"] == []
@@ -124,20 +124,20 @@ def test_range_without_activities_returns_empty_periods(client):
     ],
 )
 def test_invalid_report_queries_are_client_errors(client, params):
-    response = client.get("/api/demo/report", params=params)
+    response = client.get("/api/report", params=params)
 
     assert response.status_code == 422, response.text
 
 
 def test_end_before_start_explains_itself(client):
     params = {"start": "2026-10-25", "end": "2026-10-12"}
-    detail = client.get("/api/demo/report", params=params).json()["detail"]
+    detail = client.get("/api/report", params=params).json()["detail"]
 
     assert "start" in str(detail) and "end" in str(detail)
 
 
 def test_single_activity(client):
-    response = client.get("/api/demo/activities/9")
+    response = client.get("/api/activities/9")
 
     assert response.status_code == 200, response.text
     activity = response.json()
@@ -147,7 +147,7 @@ def test_single_activity(client):
 
 
 def test_unknown_activity_is_not_found(client):
-    response = client.get("/api/demo/activities/999")
+    response = client.get("/api/activities/999")
 
     assert response.status_code == 404
     assert "999" in response.json()["detail"]

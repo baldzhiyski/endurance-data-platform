@@ -47,7 +47,7 @@ def repository(request: pytest.FixtureRequest) -> ActivityRepository:
 async def test_saved_activities_come_back_oldest_first(repository, demo: list[Activity]):
     written = await repository.save_activities(ATHLETE, "demo", reversed(demo))
 
-    stored = await repository.list_activities(ATHLETE)
+    stored = await repository.list_activities(ATHLETE, "demo")
 
     assert written == len(demo)
     assert list(stored) == sorted(demo, key=lambda a: (a.started_at, a.source_id))
@@ -59,21 +59,40 @@ async def test_saving_again_updates_instead_of_duplicating(repository, demo: lis
 
     await repository.save_activities(ATHLETE, "demo", [edited])
 
-    assert len(await repository.list_activities(ATHLETE)) == len(demo)
-    assert await repository.get_activity(ATHLETE, demo[0].source_id) == edited
+    assert len(await repository.list_activities(ATHLETE, "demo")) == len(demo)
+    assert await repository.get_activity(ATHLETE, "demo", demo[0].source_id) == edited
 
 
 async def test_athletes_only_see_their_own_activities(repository, demo: list[Activity]):
     await repository.save_activities(ATHLETE, "demo", demo)
 
-    assert await repository.list_activities(OTHER_ATHLETE) == []
-    assert await repository.get_activity(OTHER_ATHLETE, demo[0].source_id) is None
+    assert await repository.list_activities(OTHER_ATHLETE, "demo") == []
+    assert await repository.get_activity(OTHER_ATHLETE, "demo", demo[0].source_id) is None
 
 
 async def test_unknown_activity_is_none(repository):
-    assert await repository.get_activity(ATHLETE, 999_999) is None
+    assert await repository.get_activity(ATHLETE, "demo", 999_999) is None
 
 
 async def test_saving_nothing_writes_nothing(repository):
     assert await repository.save_activities(ATHLETE, "demo", []) == 0
-    assert await repository.list_activities(ATHLETE) == []
+    assert await repository.list_activities(ATHLETE, "demo") == []
+
+
+async def test_sources_stay_apart(repository, demo: list[Activity]):
+    """Demo data and Strava data of the same athlete never mix in one report."""
+    await repository.save_activities(ATHLETE, "demo", demo[:3])
+    await repository.save_activities(ATHLETE, "strava", demo[3:5])
+
+    assert len(await repository.list_activities(ATHLETE, "demo")) == 3
+    assert len(await repository.list_activities(ATHLETE, "strava")) == 2
+    assert await repository.get_activity(ATHLETE, "strava", demo[0].source_id) is None
+
+
+async def test_deleting_one_source_keeps_the_other(repository, demo: list[Activity]):
+    await repository.save_activities(ATHLETE, "demo", demo[:3])
+    await repository.save_activities(ATHLETE, "strava", demo[3:5])
+
+    assert await repository.delete_activities(ATHLETE, "strava") == 2
+    assert await repository.list_activities(ATHLETE, "strava") == []
+    assert len(await repository.list_activities(ATHLETE, "demo")) == 3

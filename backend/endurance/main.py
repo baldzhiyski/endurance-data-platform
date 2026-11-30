@@ -7,9 +7,9 @@ import uvicorn
 from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from endurance.api.demo import demo_router
 from endurance.api.errors import register_exception_handlers
 from endurance.api.health import health_router
+from endurance.api.report import report_router
 from endurance.api.strava import strava_router
 from endurance.config import get_settings
 
@@ -20,7 +20,7 @@ DEFAULT_DASHBOARD_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist
 
 api_router = APIRouter()
 api_router.include_router(health_router)
-api_router.include_router(demo_router)
+api_router.include_router(report_router)
 api_router.include_router(strava_router)
 
 

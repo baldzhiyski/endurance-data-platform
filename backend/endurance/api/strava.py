@@ -3,7 +3,9 @@
     GET    /api/strava/status      is Strava configured, is this athlete connected?
     GET    /api/strava/connect     sends the browser to Strava's approval page
     GET    /api/strava/callback    Strava sends the browser back here with a code
-    DELETE /api/strava/connection  revoke the access at Strava and forget the tokens
+    POST   /api/strava/sync        import the last N days of activities (default 180)
+    DELETE /api/strava/connection  revoke access at Strava, forget the tokens and
+                                   delete the imported activities
 
 The callback ends with a redirect to the dashboard, for example
 /?strava=connected or /?strava=denied, so the dashboard can show the outcome.
@@ -11,7 +13,8 @@ The callback ends with a redirect to the dashboard, for example
 
 import contextlib
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from typing import Annotated
 
 import httpx
@@ -22,7 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from endurance.api.dependencies import DEMO_ATHLETE_ID, SettingsDep
 from endurance.sources.strava import oauth
+from endurance.sources.strava.client import StravaRateLimitedError
 from endurance.sources.strava.http import new_http_client
+from endurance.sources.strava.sync import SOURCE, NotConnectedError, sync_recent
 from endurance.storage.connections import StravaConnectionStore
 from endurance.storage.crypto import TokenCipher
 from endurance.storage.database import session_scope
@@ -160,9 +165,49 @@ async def callback(
     return _back_to_dashboard("connected")
 
 
+class SyncOut(BaseModel):
+    fetched: int
+    saved: int
+    skipped: int
+    after: datetime
+    before: datetime
+
+
+@strava_router.post("/sync")
+async def sync(
+    app: StravaAppDep,
+    http: HttpDep,
+    session: SessionDep,
+    days: Annotated[int, Query(ge=1, le=730, description="How far back to import")] = 180,
+) -> SyncOut:
+    """Import recent activities. Safe to repeat: known activities are updated, not copied."""
+    try:
+        result = await sync_recent(
+            http,
+            app.client_id,
+            app.client_secret,
+            StravaConnectionStore(session, app.cipher),
+            SqlActivityRepository(session),
+            ATHLETE_ID,
+            days,
+        )
+    except NotConnectedError as error:
+        raise HTTPException(status_code=409, detail="Connect Strava first.") from error
+    except StravaRateLimitedError as error:
+        wait = max(1, int((error.retry_at - datetime.now(UTC)).total_seconds()))
+        raise HTTPException(
+            status_code=429, detail=str(error), headers={"Retry-After": str(wait)}
+        ) from error
+    except oauth.StravaAuthError as error:
+        raise HTTPException(
+            status_code=401, detail="Strava no longer accepts this connection. Connect again."
+        ) from error
+    return SyncOut(**asdict(result))
+
+
 @strava_router.delete("/connection", status_code=204)
 async def disconnect(app: StravaAppDep, http: HttpDep, session: SessionDep) -> Response:
-    """Revoke the app's access at Strava, then delete the stored tokens."""
+    """Revoke the app's access at Strava, then delete the tokens and the imported activities."""
     store = StravaConnectionStore(session, app.cipher)
     tokens = await store.load(ATHLETE_ID)
     if tokens is not None:
@@ -170,6 +215,7 @@ async def disconnect(app: StravaAppDep, http: HttpDep, session: SessionDep) -> R
         with contextlib.suppress(httpx.HTTPError):
             await http.post(oauth.DEAUTHORIZE_URL, data={"access_token": tokens.access_token})
         await store.remove(ATHLETE_ID)
+    await SqlActivityRepository(session).delete_activities(ATHLETE_ID, SOURCE)
     return Response(status_code=204)
 
 

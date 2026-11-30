@@ -48,7 +48,7 @@ def test_report_uses_the_configured_timezone(tmp_path: Path):
         _env_file=None, default_timezone="UTC"
     )
 
-    report = TestClient(app).get("/api/demo/report").json()
+    report = TestClient(app).get("/api/report").json()
 
     assert report["timezone"] == "UTC"
 

@@ -12,14 +12,14 @@ network, and while one request waits the server can work on others.
 Example:
     await repository.save_activities(athlete_id=1, source="demo", activities=season)
         -> 154, the number written
-    await repository.list_activities(athlete_id=1)               -> 154 activities
-    await repository.get_activity(athlete_id=1, source_id=1042)  -> one activity, or None
+    await repository.list_activities(athlete_id=1, source="demo")                -> 154 activities
+    await repository.get_activity(athlete_id=1, source="demo", source_id=1042)   -> one, or None
 """
 
 from collections.abc import Iterable, Sequence
 from typing import Protocol
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,11 +29,11 @@ from endurance.storage.models import ActivityRow, AthleteRow
 
 
 class ActivityRepository(Protocol):
-    async def list_activities(self, athlete_id: int) -> Sequence[Activity]:
-        """All of an athlete's activities, oldest first."""
+    async def list_activities(self, athlete_id: int, source: str) -> Sequence[Activity]:
+        """An athlete's activities from one source ("demo" or "strava"), oldest first."""
         ...
 
-    async def get_activity(self, athlete_id: int, source_id: int) -> Activity | None:
+    async def get_activity(self, athlete_id: int, source: str, source_id: int) -> Activity | None:
         """One activity by the provider's id, or None if the athlete has no such activity."""
         ...
 
@@ -44,6 +44,13 @@ class ActivityRepository(Protocol):
 
         Saving the same activities twice leaves one copy of each, so a re-sync
         from Strava is always safe to repeat.
+        """
+        ...
+
+    async def delete_activities(self, athlete_id: int, source: str) -> int:
+        """Remove all of an athlete's activities from one source. Returns how many went.
+
+        Used when an athlete disconnects Strava: their Strava data goes with it.
         """
         ...
 
@@ -67,18 +74,25 @@ class InMemoryActivityRepository:
         repository._store(athlete_id, source, activities)
         return repository
 
-    async def list_activities(self, athlete_id: int) -> Sequence[Activity]:
-        stored = self._activities.get(athlete_id, {}).values()
-        return sorted(stored, key=lambda a: (a.started_at, a.source_id))
+    async def list_activities(self, athlete_id: int, source: str) -> Sequence[Activity]:
+        stored = self._activities.get(athlete_id, {})
+        chosen = [activity for (kind, _), activity in stored.items() if kind == source]
+        return sorted(chosen, key=lambda a: (a.started_at, a.source_id))
 
-    async def get_activity(self, athlete_id: int, source_id: int) -> Activity | None:
-        activities = await self.list_activities(athlete_id)
-        return next((a for a in activities if a.source_id == source_id), None)
+    async def get_activity(self, athlete_id: int, source: str, source_id: int) -> Activity | None:
+        return self._activities.get(athlete_id, {}).get((source, source_id))
 
     async def save_activities(
         self, athlete_id: int, source: str, activities: Iterable[Activity]
     ) -> int:
         return self._store(athlete_id, source, activities)
+
+    async def delete_activities(self, athlete_id: int, source: str) -> int:
+        stored = self._activities.get(athlete_id, {})
+        doomed = [key for key in stored if key[0] == source]
+        for key in doomed:
+            del stored[key]
+        return len(doomed)
 
     def _store(self, athlete_id: int, source: str, activities: Iterable[Activity]) -> int:
         stored = self._activities.setdefault(athlete_id, {})
@@ -95,17 +109,19 @@ class SqlActivityRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def list_activities(self, athlete_id: int) -> Sequence[Activity]:
+    async def list_activities(self, athlete_id: int, source: str) -> Sequence[Activity]:
         query = (
             select(ActivityRow)
-            .where(ActivityRow.athlete_id == athlete_id)
+            .where(ActivityRow.athlete_id == athlete_id, ActivityRow.source == source)
             .order_by(ActivityRow.started_at, ActivityRow.source_id)
         )
         return [to_domain(row) for row in await self._session.scalars(query)]
 
-    async def get_activity(self, athlete_id: int, source_id: int) -> Activity | None:
+    async def get_activity(self, athlete_id: int, source: str, source_id: int) -> Activity | None:
         query = select(ActivityRow).where(
-            ActivityRow.athlete_id == athlete_id, ActivityRow.source_id == source_id
+            ActivityRow.athlete_id == athlete_id,
+            ActivityRow.source == source,
+            ActivityRow.source_id == source_id,
         )
         row = (await self._session.scalars(query)).first()
         return None if row is None else to_domain(row)
@@ -128,6 +144,14 @@ class SqlActivityRepository:
             statement.on_conflict_do_update(constraint="uq_activity_source", set_=updatable)
         )
         return len(rows)
+
+    async def delete_activities(self, athlete_id: int, source: str) -> int:
+        result = await self._session.execute(
+            delete(ActivityRow).where(
+                ActivityRow.athlete_id == athlete_id, ActivityRow.source == source
+            )
+        )
+        return result.rowcount or 0  # type: ignore[attr-defined]
 
     async def ensure_athlete(self, athlete_id: int, name: str, timezone: str) -> None:
         """Create the athlete if missing. Activities need an athlete to belong to."""

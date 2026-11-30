@@ -1,5 +1,5 @@
 import { Alert, Button, Skeleton } from '@mui/material';
-import { useReport } from '../api/client';
+import { type Source, useReport } from '../api/client';
 import type { Period, PeriodSummary } from '../api/types';
 import { duration, km, meters, periodLabel, rangeLabel, signedPercent } from '../lib/format';
 import { ActivityDrawer } from '../features/report/ActivityDrawer';
@@ -27,12 +27,13 @@ import { useUrlState } from './useUrlState';
 export function App() {
   const url = useUrlState();
   const period: Period = url.get('period') === 'month' ? 'month' : 'week';
+  const source: Source = url.get('source') === 'strava' ? 'strava' : 'demo';
   const start = url.get('start');
   const end = url.get('end');
   const activityParam = url.get('activity');
   const activityId = activityParam && /^\d+$/.test(activityParam) ? Number(activityParam) : undefined;
 
-  const report = useReport({ period, start, end });
+  const report = useReport({ source, period, start, end });
   const periods = report.data?.periods ?? [];
   const timezone = report.data?.timezone ?? 'UTC';
   // The selected column, or the newest period when nothing (or something stale) is selected.
@@ -44,8 +45,10 @@ export function App() {
   return (
     <>
       <TopBar
+        source={source}
         period={period}
         range={{ start, end }}
+        onSource={(value) => url.update({ source: value === 'demo' ? undefined : value, selected: undefined, activity: undefined })}
         // A new grouping or range makes the old selection meaningless, so it is cleared.
         onPeriod={(value) => url.update({ period: value, selected: undefined })}
         onRange={(range) => url.update({ start: range.start, end: range.end, selected: undefined })}
@@ -60,7 +63,11 @@ export function App() {
         )}
 
         {report.data && periods.length === 0 && (
-          <Alert severity="info">No training in this date range. Widen the dates or choose “All”.</Alert>
+          <Alert severity="info">
+            {source === 'strava'
+              ? 'No Strava activities here yet. Open the Strava menu at the top right and choose “Sync”.'
+              : 'No training in this date range. Widen the dates or choose “All”.'}
+          </Alert>
         )}
 
         {report.data && selected && (
@@ -84,7 +91,7 @@ export function App() {
         )}
 
         <StravaOutcome />
-        <ActivityDrawer sourceId={activityId} timezone={timezone} onClose={() => url.update({ activity: undefined })} />
+        <ActivityDrawer source={source} sourceId={activityId} timezone={timezone} onClose={() => url.update({ activity: undefined })} />
       </main>
     </>
   );

@@ -51,7 +51,7 @@ def test_api_routes_still_win_when_the_dashboard_is_mounted(build_dir: Path) -> 
     client = make_client(build_dir)
 
     assert client.get("/api/health").json() == {"status": "ok"}
-    assert client.get("/api/demo/report").json()["source"] == "synthetic"
+    assert client.get("/api/report").json()["source"] == "demo"
 
 
 def test_api_works_without_a_dashboard_build(tmp_path: Path) -> None:

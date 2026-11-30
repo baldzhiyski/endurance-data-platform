@@ -73,9 +73,9 @@ class LoadPointOut(BaseModel):
 
 
 class ReportOut(BaseModel):
-    """Response of GET /api/demo/report."""
+    """Response of GET /api/report."""
 
-    source: Literal["synthetic"]
+    source: Literal["demo", "strava"]
     timezone: str
     period: Literal["week", "month"]
     workload: WorkloadOut | None
