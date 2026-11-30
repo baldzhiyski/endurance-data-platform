@@ -13,6 +13,9 @@ class Settings(BaseSettings):
 
     default_timezone: str = "Europe/Berlin"
     dashboard_dir: Path | None = None  # None: the frontend/dist next to the code
+    # None: no database, the demo season in memory. Example for compose.yaml's database:
+    # postgresql+psycopg://endurance:endurance@127.0.0.1:5432/endurance
+    database_url: str | None = None
 
 
 @lru_cache

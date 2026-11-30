@@ -7,6 +7,7 @@ version = "0.1.0"
 description = "Weekly and monthly multisport training review."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.121.3",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
@@ -46,3 +47,19 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+
+
+[tool.alembic]
+# Migrations live in backend/migrations. The database URL comes from
+# ENDURANCE_DATABASE_URL (see endurance/config.py), not from this file.
+script_location = "%(here)s/migrations"
+prepend_sys_path = ["."]
+# Files sort by creation time: 2026_11_30_1405-a1b2c3_create_athletes_and_activities.py
+file_template = "%%(year)d_%%(month).2d_%%(day).2d_%%(hour).2d%%(minute).2d-%%(rev)s_%%(slug)s"
+
+# Format every new migration file as soon as Alembic writes it.
+[[tool.alembic.post_write_hooks]]
+name = "ruff"
+type = "module"
+module = "ruff"
+options = "format REVISION_SCRIPT_FILENAME"

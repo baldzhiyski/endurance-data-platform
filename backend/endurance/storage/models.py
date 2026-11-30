@@ -12,12 +12,36 @@ Example rows:
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Index,
+    MetaData,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
-    """Parent of every table. Alembic reads Base.metadata to plan migrations."""
+    """Parent of every table. Alembic reads Base.metadata to plan migrations.
+
+    The naming convention gives every key and constraint a predictable name,
+    for example fk_activities_athlete_id_athletes. Without it PostgreSQL
+    invents names, and a later migration cannot reliably drop or rename them.
+    """
+
+    metadata = MetaData(
+        naming_convention={
+            "pk": "pk_%(table_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_name)s",
+            "ix": "ix_%(table_name)s_%(column_0_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+        }
+    )
 
 
 class AthleteRow(Base):
