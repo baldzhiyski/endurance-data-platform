@@ -31,22 +31,6 @@ class ActivityOut(BaseModel):
     elevation_loss: float | None
 
 
-class WeekOut(BaseModel):
-    """Training totals for one Monday-to-Sunday week, newest sessions first."""
-
-    week_start: date
-    seconds_by_sport: dict[str, int]
-    activities: list[ActivityOut]
-
-
-class DemoReport(BaseModel):
-    """Response of GET /api/demo/weeks."""
-
-    source: Literal["synthetic"]
-    timezone: str
-    weeks: list[WeekOut]
-
-
 class SportTotalsOut(BaseModel):
     """One sport's totals inside a period, largest training time first."""
 

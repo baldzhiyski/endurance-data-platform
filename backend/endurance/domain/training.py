@@ -1,10 +1,7 @@
 import re
-from collections import defaultdict
-from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime
 from typing import NotRequired, TypedDict
-from zoneinfo import ZoneInfo
 
 from endurance.domain.errors import InvalidActivityError
 
@@ -128,48 +125,3 @@ def normalize_activity(summary: ActivitySummary) -> Activity:
         elevation_loss=summary.get("elevation_loss"),
         distance_meters=distance_meters,
     )
-
-
-class TrainingWeek(TypedDict):
-    week_start: date
-    seconds_by_sport: dict[str, int]
-    activities: tuple[Activity, ...]
-
-
-def summarize_weeks(
-    activities: Iterable[Activity], reporting_timezone: ZoneInfo
-) -> list[TrainingWeek]:
-    """Summarize activities by local Monday, most recent week first.
-
-    Assign activities using their start date in the reporting timezone. Sum
-    moving seconds by sport and return sessions newest first, breaking ties
-    by ascending source ID.
-    """
-    weeks: defaultdict[date, list[Activity]] = defaultdict(list)
-    for activity in activities:
-        local_date = activity.started_at.astimezone(reporting_timezone).date()
-        monday = local_date - timedelta(days=local_date.weekday())
-        weeks[monday].append(activity)
-
-    training_weeks: list[TrainingWeek] = []
-    for monday, week_activities in weeks.items():
-        seconds_by_sport: defaultdict[str, int] = defaultdict(int)
-        for activity in week_activities:
-            seconds_by_sport[activity.sport] += activity.moving_seconds
-
-        sorted_activities = sorted(
-            week_activities,
-            key=lambda activity: (-activity.started_at.timestamp(), activity.source_id),
-        )
-
-        training_weeks.append(
-            TrainingWeek(
-                week_start=monday,
-                seconds_by_sport=dict(seconds_by_sport),
-                activities=tuple(sorted_activities),
-            )
-        )
-
-    training_weeks.sort(key=lambda week: week["week_start"], reverse=True)
-
-    return training_weeks

@@ -9,29 +9,15 @@ from fastapi import APIRouter, HTTPException, Query
 from endurance.api.dependencies import ReportingTimezone
 from endurance.api.schemas import (
     ActivityOut,
-    DemoReport,
     PeriodOut,
     ReportOut,
     SportTotalsOut,
-    WeekOut,
     WorkloadOut,
 )
 from endurance.domain import reports
-from endurance.domain.training import summarize_weeks
 from endurance.sources.demo import load_demo_activities
 
 demo_router = APIRouter(prefix="/api/demo", tags=["demo"])
-
-
-@demo_router.get("/weeks")
-def demo_weeks(zone: ReportingTimezone) -> DemoReport:
-    """Weekly time per sport. Superseded by /report; kept until the old UI is gone."""
-    weeks = summarize_weeks(load_demo_activities(), zone)
-    return DemoReport(
-        source="synthetic",
-        timezone=zone.key,
-        weeks=[WeekOut.model_validate(week) for week in weeks],
-    )
 
 
 @demo_router.get("/report")

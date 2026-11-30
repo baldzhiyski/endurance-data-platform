@@ -41,8 +41,8 @@ def period_start(day: date, period: Period) -> date:
 def period_end(start: date, period: Period) -> date:
     """Return the last day of the period that begins on `start` (inclusive).
 
-        period_end(date(2026, 10, 26), "week") -> date(2026, 11, 1)
-        period_end(date(2028, 2, 1), "month")  -> date(2028, 2, 29), a leap year
+    period_end(date(2026, 10, 26), "week") -> date(2026, 11, 1)
+    period_end(date(2028, 2, 1), "month")  -> date(2028, 2, 29), a leap year
     """
     if period == "week":
         return start + timedelta(days=6)

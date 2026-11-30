@@ -1,20 +1,8 @@
-from datetime import UTC, date, datetime
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime
 
 import pytest
 
 from endurance.domain import training
-from tests.factories import make_activity
-
-
-def _activity(
-    source_id: int,
-    sport: str,
-    started_at: datetime,
-    moving_seconds: int,
-    distance_meters: float | None,
-) -> training.Activity:
-    return make_activity(source_id, started_at, moving_seconds, sport, distance_meters)
 
 
 def test_normalization_preserves_missing_distance_and_converts_to_utc():
@@ -106,35 +94,3 @@ def test_rejects_invalid_time_or_measurements(start_date, moving_time, distance)
 
     with pytest.raises(ValueError):
         training.normalize_activity(summary)
-
-
-def test_week_boundary_uses_local_date_and_totals_match_drilldown():
-    boundary = _activity(1, "run", datetime(2026, 10, 25, 23, 30, tzinfo=UTC), 1800, 5100)
-    previous = _activity(2, "ride", datetime(2026, 10, 25, 22, 30, tzinfo=UTC), 5100, 30100)
-    same_start = _activity(3, "run", boundary.started_at, 1500, 4200)
-    strength = _activity(4, "strength", datetime(2026, 10, 28, 17, 15, tzinfo=UTC), 2400, None)
-
-    weeks = training.summarize_weeks(
-        iter([previous, same_start, boundary, strength]), ZoneInfo("Europe/Berlin")
-    )
-
-    assert [week["week_start"] for week in weeks] == [date(2026, 10, 26), date(2026, 10, 19)]
-    assert weeks[0]["seconds_by_sport"] == {"run": 3300, "strength": 2400}
-    assert [activity.source_id for activity in weeks[0]["activities"]] == [4, 1, 3]
-    assert weeks[1]["seconds_by_sport"] == {"ride": 5100}
-    assert weeks[1]["activities"] == (previous,)
-
-
-def test_no_activities_produces_no_weeks():
-    assert training.summarize_weeks(iter(()), ZoneInfo("UTC")) == []
-
-
-def test_reporting_timezone_changes_the_week_of_the_same_activity():
-    activity = _activity(1, "run", datetime(2026, 10, 25, 23, 30, tzinfo=UTC), 1800, 5100)
-
-    utc = training.summarize_weeks([activity], ZoneInfo("UTC"))
-    berlin = training.summarize_weeks([activity], ZoneInfo("Europe/Berlin"))
-
-    assert utc[0]["week_start"] == date(2026, 10, 19)
-    assert berlin[0]["week_start"] == date(2026, 10, 26)
-    assert utc[0]["activities"] == berlin[0]["activities"] == (activity,)

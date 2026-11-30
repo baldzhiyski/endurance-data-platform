@@ -32,7 +32,7 @@ Names and fields the tests expect:
         -> list[PeriodReport]
         Newest period first. Every period from the oldest to the newest activity,
         including empty ones: a rest week is information, not a gap. Local start
-        date decides the period, as in summarize_weeks.
+        date decides the period.
 
     Trend (frozen dataclass)
         start: date
@@ -145,6 +145,37 @@ def test_demo_months_in_berlin(demo):
     assert (november.start, november.end) == (date(2026, 11, 1), date(2026, 11, 30))
     assert [a.source_id for a in november.activities] == [10]
     assert sum(t.moving_seconds for t in october.totals_by_sport.values()) == 38400
+
+
+def test_week_boundary_on_the_daylight_saving_night():
+    """Berlin left summer time on 25 Oct 2026. 23:30 UTC that day is already
+    00:30 on Monday 26 Oct in Berlin, so it opens the next week."""
+    boundary = make_activity(1, utc(2026, 10, 25, 23, 30), 1800, distance_meters=5100.0)
+    previous = make_activity(2, utc(2026, 10, 25, 22, 30), 5100, sport="ride")
+    same_start = make_activity(3, utc(2026, 10, 25, 23, 30), 1500)
+    strength = make_activity(4, utc(2026, 10, 28, 17, 15), 2400, sport="strength")
+
+    newer, older = reports.summarize_periods(
+        [previous, same_start, boundary, strength], BERLIN, "week"
+    )
+
+    assert (newer.start, older.start) == (date(2026, 10, 26), date(2026, 10, 19))
+    assert {sport: t.moving_seconds for sport, t in newer.totals_by_sport.items()} == {
+        "run": 3300,
+        "strength": 2400,
+    }
+    assert [a.source_id for a in newer.activities] == [4, 1, 3]
+    assert older.activities == (previous,)
+
+
+def test_reporting_timezone_changes_the_week_of_the_same_activity():
+    activity = make_activity(1, utc(2026, 10, 25, 23, 30))
+
+    (in_utc,) = reports.summarize_periods([activity], ZoneInfo("UTC"), "week")
+    (in_berlin,) = reports.summarize_periods([activity], BERLIN, "week")
+
+    assert in_utc.start == date(2026, 10, 19)
+    assert in_berlin.start == date(2026, 10, 26)
 
 
 # 2.3 Totals and 2.4 derived metrics -----------------------------------------
