@@ -8,7 +8,9 @@ description = "Weekly and monthly multisport training review."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.121.3",
+    "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
+    "sqlalchemy>=2.1.9",
     "tzdata>=2025.2",
     "uvicorn>=0.38.0",
 ]
