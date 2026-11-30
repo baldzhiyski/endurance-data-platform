@@ -45,6 +45,20 @@ def test_status_without_configuration(tmp_path: Path):
     }
 
 
+def test_connect_moves_the_browser_to_the_registered_address(tmp_path: Path):
+    """Opened on 127.0.0.1, the sign-in restarts on localhost, where Strava returns."""
+    app = main.create_app(dashboard_dir=tmp_path / "no-build")
+    app.dependency_overrides[get_settings] = lambda: strava_settings("postgresql+psycopg://x/y")
+
+    response = TestClient(app, base_url="http://127.0.0.1:8000").get(
+        "/api/strava/connect", follow_redirects=False
+    )
+
+    assert response.status_code == 307
+    assert response.headers["location"] == "http://localhost:8000/api/strava/connect"
+    assert "set-cookie" not in response.headers
+
+
 def test_connect_without_configuration_names_what_is_missing(tmp_path: Path):
     app = main.create_app(dashboard_dir=tmp_path / "no-build")
     app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, strava_client_id="1")
@@ -72,7 +86,10 @@ async def client(
 
     app.dependency_overrides[strava.database_session] = test_session
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as test_client:
+    # The same address as the redirect URI, as in a real sign-in.
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://localhost:8000"
+    ) as test_client:
         yield test_client
 
 

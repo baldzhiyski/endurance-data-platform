@@ -16,9 +16,10 @@ from collections.abc import AsyncIterator
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import httpx
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -123,8 +124,20 @@ async def status(settings: SettingsDep) -> StravaStatus:
 
 
 @strava_router.get("/connect")
-def connect(app: StravaAppDep) -> RedirectResponse:
-    """Start the sign-in: remember a random state in a cookie, then go to Strava."""
+def connect(app: StravaAppDep, request: Request) -> RedirectResponse:
+    """Start the sign-in: remember a random state in a cookie, then go to Strava.
+
+    The cookie must live on the same address Strava returns to. Browsers treat
+    127.0.0.1:8000 and localhost:8000 as different sites, so a sign-in started
+    on one cannot finish on the other. Example: the dashboard is open on
+    http://127.0.0.1:8000 and the redirect URI is http://localhost:8000/...;
+    this route first sends the browser to http://localhost:8000/api/strava/connect
+    and starts the sign-in there.
+    """
+    registered = urlsplit(app.redirect_uri)
+    if (request.url.hostname, request.url.port) != (registered.hostname, registered.port):
+        return RedirectResponse(f"{registered.scheme}://{registered.netloc}/api/strava/connect")
+
     state = oauth.new_state()
     response = RedirectResponse(oauth.authorize_url(app.client_id, app.redirect_uri, state))
     # httponly: page scripts cannot read it. samesite=lax: still sent when
@@ -149,7 +162,10 @@ async def callback(
     """Finish the sign-in Strava started. Every outcome ends on the dashboard."""
     if expected_state is None or state != expected_state:
         # Not the browser that started the sign-in, or the attempt expired.
-        raise HTTPException(status_code=400, detail="Sign-in expired or invalid. Try again.")
+        raise HTTPException(
+            status_code=400,
+            detail="Sign-in expired or started on another address. Click Connect again.",
+        )
     if error or code is None:
         return _back_to_dashboard("denied")
     if not oauth.granted_activity_access(scope):
