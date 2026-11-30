@@ -9,6 +9,8 @@ Failures, and what the client does about them:
                                             about 0.5 s, then 1 s (with jitter)
   429 Too Many Requests                     stop and raise StravaRateLimitedError
                                             with the time the limit resets
+  401/403                                   stop and raise StravaAccessError with
+                                            Strava's reason (no retry: it will not change)
 Strava counts requests in 15-minute windows (reset at :00, :15, :30, :45 UTC)
 and per day (reset at midnight UTC). Waiting up to 15 minutes inside one web
 request would only time out, so the caller gets the reset time instead.
@@ -28,6 +30,27 @@ MAX_ATTEMPTS = 3
 RETRYABLE_STATUS = {500, 502, 503, 504}
 
 Sleep = Callable[[float], Awaitable[None]]
+
+
+class StravaAccessError(Exception):
+    """Strava refused the request (401 or 403). The message carries Strava's reason.
+
+    Example: an API application that Strava marked inactive answers every call with
+        403 {"errors": [{"resource": "Application", "field": "Status", "code": "Inactive"}]}
+    which becomes "Strava refused: Application Status Inactive".
+    """
+
+
+def access_error(response: httpx.Response) -> StravaAccessError:
+    try:
+        errors = response.json().get("errors", [])
+        reason = "; ".join(
+            " ".join(str(e.get(k, "")) for k in ("resource", "field", "code")).strip()
+            for e in errors
+        )
+    except (ValueError, AttributeError):
+        reason = ""
+    return StravaAccessError(f"Strava refused: {reason or response.reason_phrase}")
 
 
 class StravaRateLimitedError(Exception):
@@ -112,6 +135,8 @@ class StravaClient:
                     raise
                 await self._sleep(backoff_seconds(attempt))
                 continue
+            if response.status_code in (401, 403):
+                raise access_error(response)
             if response.status_code == 429:
                 raise StravaRateLimitedError(rate_limit_reset(response, datetime.now(UTC)))
             if response.status_code in RETRYABLE_STATUS and not last_try:

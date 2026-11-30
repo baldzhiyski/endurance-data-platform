@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from endurance.api.dependencies import DEMO_ATHLETE_ID, SettingsDep
 from endurance.sources.strava import oauth
-from endurance.sources.strava.client import StravaRateLimitedError
+from endurance.sources.strava.client import StravaAccessError, StravaRateLimitedError
 from endurance.sources.strava.http import new_http_client
 from endurance.sources.strava.sync import SOURCE, NotConnectedError, sync_recent
 from endurance.storage.connections import StravaConnectionStore
@@ -218,6 +218,10 @@ async def sync(
         raise HTTPException(
             status_code=401, detail="Strava no longer accepts this connection. Connect again."
         ) from error
+    except StravaAccessError as error:
+        # 502: the problem is upstream at Strava, not in the request we received.
+        hint = " Check your app at strava.com/settings/api." if "Application" in str(error) else ""
+        raise HTTPException(status_code=502, detail=f"{error}.{hint}") from error
     return SyncOut(**asdict(result))
 
 

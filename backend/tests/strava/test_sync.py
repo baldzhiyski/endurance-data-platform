@@ -9,6 +9,7 @@ import respx
 from endurance.sources.strava import oauth
 from endurance.sources.strava.client import (
     API_URL,
+    StravaAccessError,
     StravaClient,
     StravaRateLimitedError,
     rate_limit_reset,
@@ -82,6 +83,20 @@ async def test_a_rate_limit_stops_at_once_without_retrying():
 
     async with new_http_client() as http:
         with pytest.raises(StravaRateLimitedError):
+            await StravaClient(http, "t", no_wait).activities_between(*WINDOW)
+    assert route.call_count == 1
+
+
+@respx.mock
+async def test_a_refusal_carries_stravas_reason_and_is_not_retried():
+    inactive = {
+        "message": "Forbidden",
+        "errors": [{"resource": "Application", "field": "Status", "code": "Inactive"}],
+    }
+    route = respx.get(ACTIVITIES).respond(403, json=inactive)
+
+    async with new_http_client() as http:
+        with pytest.raises(StravaAccessError, match="Application Status Inactive"):
             await StravaClient(http, "t", no_wait).activities_between(*WINDOW)
     assert route.call_count == 1
 
