@@ -9,10 +9,13 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
+    "cryptography>=50.0.2",
     "fastapi>=0.121.3",
+    "httpx>=0.29.0",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
     "sqlalchemy[asyncio]>=2.1.9",
+    "truststore>=0.10.5",
     "typer>=0.29.3",
     "tzdata>=2025.2",
     "uvicorn>=0.38.0",
@@ -44,10 +47,10 @@ packages = ["endurance"]
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
     "hypothesis>=6.170.25",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
+    "respx>=0.23.1",
     "ruff>=0.17.6",
 ]
 

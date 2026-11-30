@@ -1,12 +1,12 @@
 import { TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import type { Period } from '../../api/types';
+import { StravaConnect } from '../strava/StravaConnect';
 
 export type Range = { start?: string; end?: string };
 
 type Props = {
   period: Period;
   range: Range;
-  timezone: string | undefined;
   onPeriod: (period: Period) => void;
   onRange: (range: Range) => void;
 };
@@ -24,7 +24,7 @@ const PRESETS = [
  * The sticky bar at the top: brand on the left, then every filter in one row.
  * All panels below show the same slice, so their numbers always agree.
  */
-export function TopBar({ period, range, timezone, onPeriod, onRange }: Props) {
+export function TopBar({ period, range, onPeriod, onRange }: Props) {
   const presetStarts = Object.fromEntries(
     PRESETS.map((p) => [p.key, p.weeks === undefined ? undefined : mondayWeeksAgo(p.weeks - 1)]),
   );
@@ -71,8 +71,8 @@ export function TopBar({ period, range, timezone, onPeriod, onRange }: Props) {
             onChange={(e) => onRange({ ...range, end: e.target.value || undefined })}
             slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: range.start } }}
           />
-          {timezone && <span className="timezone">{timezone.replace('_', ' ')}</span>}
         </div>
+        <StravaConnect />
       </div>
     </div>
   );

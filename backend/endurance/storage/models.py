@@ -78,3 +78,25 @@ class ActivityRow(Base):
     minimum_heart_rate_bpm: Mapped[float | None]
     elevation_gain: Mapped[float | None]
     elevation_loss: Mapped[float | None]
+
+
+class StravaConnectionRow(Base):
+    """An athlete's link to their Strava account. One per athlete.
+
+    The tokens are stored encrypted (see storage/crypto.py); the columns hold
+    ciphertext such as "gAAAAABn...", never the token itself.
+    """
+
+    __tablename__ = "strava_connections"
+
+    athlete_id: Mapped[int] = mapped_column(
+        ForeignKey("athletes.id", ondelete="CASCADE"), primary_key=True
+    )
+    strava_athlete_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    access_token_encrypted: Mapped[str] = mapped_column(String(512))
+    refresh_token_encrypted: Mapped[str] = mapped_column(String(512))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scope: Mapped[str] = mapped_column(String(200))
+    connected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

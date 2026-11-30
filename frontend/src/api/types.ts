@@ -13,3 +13,4 @@ export type Workload = Schemas['WorkloadOut'];
 export type LoadPoint = Schemas['LoadPointOut'];
 export type Activity = Schemas['ActivityOut'];
 export type Period = Report['period'];
+export type StravaStatus = Schemas['StravaStatus'];

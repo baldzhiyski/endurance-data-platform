@@ -1,6 +1,6 @@
 // The only module that knows URLs. Components call these through hooks.
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import type { Activity, Period, Report } from './types';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Activity, Period, Report, StravaStatus } from './types';
 
 export class ApiError extends Error {}
 
@@ -38,5 +38,24 @@ export function useActivity(sourceId: number | undefined) {
     queryKey: ['activity', sourceId],
     queryFn: () => getJson<Activity>(`/api/demo/activities/${sourceId}`),
     enabled: sourceId !== undefined,
+  });
+}
+
+export function useStravaStatus() {
+  return useQuery({
+    queryKey: ['strava-status'],
+    queryFn: () => getJson<StravaStatus>('/api/strava/status'),
+  });
+}
+
+/** Revoke the app's Strava access, then refresh the status badge. */
+export function useDisconnectStrava() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/strava/connection', { method: 'DELETE' });
+      if (!response.ok) throw new ApiError('Could not disconnect Strava. Try again.');
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['strava-status'] }),
   });
 }

@@ -16,6 +16,7 @@ import { TrainingCalendar } from '../features/report/TrainingCalendar';
 import { VolumeChart } from '../features/report/VolumeChart';
 import { WeeklyRhythm } from '../features/report/WeeklyRhythm';
 import { WorkloadGauge } from '../features/report/WorkloadGauge';
+import { StravaOutcome } from '../features/strava/StravaOutcome';
 import { useUrlState } from './useUrlState';
 
 /**
@@ -45,7 +46,6 @@ export function App() {
       <TopBar
         period={period}
         range={{ start, end }}
-        timezone={report.data?.timezone}
         // A new grouping or range makes the old selection meaningless, so it is cleared.
         onPeriod={(value) => url.update({ period: value, selected: undefined })}
         onRange={(range) => url.update({ start: range.start, end: range.end, selected: undefined })}
@@ -83,6 +83,7 @@ export function App() {
           </div>
         )}
 
+        <StravaOutcome />
         <ActivityDrawer sourceId={activityId} timezone={timezone} onClose={() => url.update({ activity: undefined })} />
       </main>
     </>

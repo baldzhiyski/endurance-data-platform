@@ -10,6 +10,7 @@ becomes `--athlete-id 1`, with --help generated from the docstrings.
 """
 
 import asyncio
+from pathlib import Path
 
 import typer
 from sqlalchemy import func, select
@@ -18,6 +19,7 @@ from sqlalchemy.exc import ProgrammingError
 from endurance.api.dependencies import DEMO_ATHLETE_ID
 from endurance.config import get_settings
 from endurance.sources.season import load_season_activities
+from endurance.storage.crypto import TokenCipher
 from endurance.storage.database import get_engine, session_scope
 from endurance.storage.models import ActivityRow, AthleteRow
 from endurance.storage.repository import SqlActivityRepository
@@ -51,6 +53,29 @@ def stats() -> None:
     """Show how many athletes and activities are stored."""
     athletes, activities = asyncio.run(_stats(_database_url()))
     typer.echo(f"{athletes} athletes, {activities} activities")
+
+
+@app.command("generate-key")
+def generate_key(env_file: str = ".env") -> None:
+    """Create ENDURANCE_TOKEN_ENCRYPTION_KEY in the .env file, unless it already has one.
+
+    The key is written straight into the file and never printed, so it does
+    not end up in the terminal history or in a screenshot.
+    """
+    path = Path(env_file)
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if any(
+        line.startswith("ENDURANCE_TOKEN_ENCRYPTION_KEY=") and line.strip().split("=", 1)[1]
+        for line in text.splitlines()
+    ):
+        typer.echo(f"{path} already has a key. Replacing it would make stored tokens unreadable.")
+        raise typer.Exit(code=1)
+    lines = [
+        line for line in text.splitlines() if not line.startswith("ENDURANCE_TOKEN_ENCRYPTION_KEY=")
+    ]
+    lines.append(f"ENDURANCE_TOKEN_ENCRYPTION_KEY={TokenCipher.generate_key()}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    typer.echo(f"Wrote a new encryption key to {path}.")
 
 
 # Typer commands are plain functions; asyncio.run starts an event loop for the

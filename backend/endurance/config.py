@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     # error messages. Read the real value with .get_secret_value().
     strava_client_secret: SecretStr | None = None
     strava_redirect_uri: str = "http://localhost:8000/api/strava/callback"
+    # Key that encrypts stored Strava tokens. Create one with:
+    #   uv run python -m endurance.cli generate-key
+    token_encryption_key: SecretStr | None = None
 
 
 @lru_cache

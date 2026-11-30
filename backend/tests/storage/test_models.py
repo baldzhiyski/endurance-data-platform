@@ -33,7 +33,7 @@ def test_tables_can_be_created() -> None:
     Base.metadata.create_all(engine)
 
     tables = inspect(engine)
-    assert set(tables.get_table_names()) == {"athletes", "activities"}
+    assert set(tables.get_table_names()) == {"athletes", "activities", "strava_connections"}
     constraints = tables.get_unique_constraints("activities")
     assert [c["column_names"] for c in constraints] == [["athlete_id", "source", "source_id"]]
 

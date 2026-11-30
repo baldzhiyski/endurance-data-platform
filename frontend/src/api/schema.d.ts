@@ -53,12 +53,92 @@ export interface paths {
         };
         /**
          * Demo Activity
-         * @description One session, for the dashboard's detail drawer.
+         * @description One session, for the dashboard's detail drawer. Only waiting, no heavy work: async.
          */
         get: operations["demo_activity_api_demo_activities__source_id__get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/strava/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status
+         * @description Whether the dashboard should offer "Connect Strava" or show the connection.
+         */
+        get: operations["status_api_strava_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/strava/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connect
+         * @description Start the sign-in: remember a random state in a cookie, then go to Strava.
+         */
+        get: operations["connect_api_strava_connect_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/strava/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Callback
+         * @description Finish the sign-in Strava started. Every outcome ends on the dashboard.
+         */
+        get: operations["callback_api_strava_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/strava/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect
+         * @description Revoke the app's access at Strava, then delete the stored tokens.
+         */
+        delete: operations["disconnect_api_strava_connection_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -198,6 +278,17 @@ export interface components {
             /** Average Heart Rate Bpm */
             average_heart_rate_bpm: number | null;
         };
+        /** StravaStatus */
+        StravaStatus: {
+            /** Configured */
+            configured: boolean;
+            /** Connected */
+            connected: boolean;
+            /** Strava Athlete Id */
+            strava_athlete_id?: number | null;
+            /** Scope */
+            scope?: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -320,6 +411,100 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    status_api_strava_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StravaStatus"];
+                };
+            };
+        };
+    };
+    connect_api_strava_connect_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    callback_api_strava_callback_get: {
+        parameters: {
+            query: {
+                state: string;
+                code?: string | null;
+                scope?: string;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                strava_oauth_state?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_api_strava_connection_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
