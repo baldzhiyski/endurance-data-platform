@@ -1,4 +1,8 @@
-"""Domain exceptions. The API layer maps them to HTTP responses in one place.
+"""Domain exceptions. The API layer maps them to HTTP responses in one place."""
 
-TODO(me) Slice 2, task 2.8. Spec: tests/api/test_errors.py.
-"""
+
+class InvalidActivityError(ValueError):
+    """An activity summary breaks a domain rule, for example a negative duration.
+
+    It subclasses ValueError, so callers that only know "bad value" still work.
+    """
