@@ -6,7 +6,7 @@ A private multisport training review. Athletes compare weekly and monthly traini
 
 - **Done:** public repository and local clone. The owner approved the first-slice split and chose Strava as the sole real activity source. On 2026-11-28 the agent reorganised the repository: uv with `pyproject.toml`/`uv.lock`, ruff, strict mypy, layered packages (`domain`, `sources`, `api`) and a frontend split into `app`, `api`, `features` and `lib`. Owner code was moved, not changed. The Docker image builds and serves both API routes.
 - **Slice 1 done (2026-11-28):** Load demo → weekly totals → session drill-down, served from one Docker image. The owner wrote `create_app` with the dashboard mount (the agent fixed the definition order, `pathlib.Path` and `parents[2]` on request) and split the routes into `api/health.py` and `api/demo.py`. On request, the agent wrote the Pydantic DTOs in `api/schemas.py`, the demo route that uses them, and the frontend types generated from OpenAPI (`npm run api:types`). JSON timestamps now end in `Z`.
-- **Now: slice 2, Reporting depth, on branch `slice-2`.** Backend commit `45036ec` (tickets 2.1–2.10) is written and green (67 tests, strict mypy) and is under owner review, file by file. The 2.F dashboard work is parked in `git stash` ("2.F dashboard WIP") until the review is done. The owner's earlier `reports.py` stub is in stash "owner reports.py stub".
+- **Slice 2 built (2026-11-30), on branch `slice-2`, awaiting the owner's full review.** Backend: periods, totals, pace, trends, workload ratio, `/api/demo/report`, `/api/demo/activities/{id}`, settings, domain error handler (63 tests, strict mypy). `summarize_weeks` and `/api/demo/weeks` are removed. Frontend (2.F): URL-driven dashboard with week/month toggle, date range, summary tiles, workload gauge, stacked volume chart with rolling average and table view, training calendar, sport table, sessions and a detail drawer. Checked at 1366 px and 390 px with a clean console and in Docker. Not pushed.
 - **Written by me (owner):** the activity model and extra metrics; the original normalization and weekly aggregation; the expanded synthetic fixtures; the FastAPI app, health route, and initial demo route and serializer.
 
 ## How we work
@@ -29,7 +29,7 @@ As of 2026-11-30, the agent writes the code and the owner reviews all of it to l
 - `backend/pyproject.toml` and `uv.lock`: dependencies and pytest/mypy settings. Behind a TLS-inspecting company proxy, uv needs `UV_NATIVE_TLS=1`.
 - `backend/endurance/`: `main.py` assembles the app. `domain/training.py` holds the rules and must not import FastAPI. `sources/demo.py` holds the synthetic fixtures. `api/` holds the routers and schemas.
 - `backend/tests/{domain,api}/`: mirrors the package. From `backend`: `uv sync`, `uv run pytest -q`, `uv run mypy`. The owner does not want lint tasks: ruff is optional, outside CI, and never an exercise.
-- `frontend/src/`: `app/` shell and theme, `api/` client and types, `features/training/` components, `lib/` formatting. From `frontend`: `npm ci`, `npm run build`.
+- `frontend/src/`: `app/` layout, theme and URL state; `api/` TanStack Query hooks and generated types; `features/report/` dashboard panels; `features/charts/` shared chart pieces; `lib/` formatting. Chart colours come from the dataviz palette, validated on the #192223 surface. From `frontend`: `npm ci`, `npm run build`, and `npm run api:types` with the backend running.
 - From the root: `docker build -t endurance-data-platform .` and `docker run --rm -p 127.0.0.1:8000:8000 endurance-data-platform`.
 
 ## Rules

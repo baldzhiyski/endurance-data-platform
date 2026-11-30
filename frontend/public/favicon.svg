@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- An elevation profile, as on a trail race map, with the summit marked as a checkpoint. -->
+  <defs>
+    <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c5ee78" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#c5ee78" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="#111718"/>
+  <path d="M6 49 L17 36 L24 41 L35 15 L44 30 L50 26 L58 45 V56 H6 Z" fill="url(#fill)"/>
+  <path d="M6 49 L17 36 L24 41 L35 15 L44 30 L50 26 L58 45" fill="none" stroke="#c5ee78" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="35" cy="15" r="6" fill="#c5ee78" stroke="#111718" stroke-width="3"/>
+</svg>

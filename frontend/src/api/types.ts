@@ -5,6 +5,9 @@ import type { components } from './schema';
 
 type Schemas = components['schemas'];
 
-export type DemoReport = Schemas['DemoReport'];
-export type TrainingWeek = Schemas['WeekOut'];
+export type Report = Schemas['ReportOut'];
+export type PeriodSummary = Schemas['PeriodOut'];
+export type SportTotals = Schemas['SportTotalsOut'];
+export type Workload = Schemas['WorkloadOut'];
 export type Activity = Schemas['ActivityOut'];
+export type Period = Report['period'];

@@ -24,7 +24,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/demo/weeks": {
+    "/api/demo/report": {
         parameters: {
             query?: never;
             header?: never;
@@ -32,10 +32,30 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Demo Weeks
-         * @description Return the synthetic activities grouped into weeks in the given timezone.
+         * Demo Report
+         * @description Weeks or months with totals, derived metrics, trends and the workload ratio.
          */
-        get: operations["demo_weeks_api_demo_weeks_get"];
+        get: operations["demo_report_api_demo_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/demo/activities/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Demo Activity
+         * @description One session, for the dashboard's detail drawer.
+         */
+        get: operations["demo_activity_api_demo_activities__source_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -79,11 +99,45 @@ export interface components {
             /** Elevation Loss */
             elevation_loss: number | null;
         };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /**
-         * DemoReport
-         * @description Response of GET /api/demo/weeks.
+         * PeriodOut
+         * @description One week or month with its trend values.
          */
-        DemoReport: {
+        PeriodOut: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Moving Seconds */
+            moving_seconds: number;
+            /**
+             * Change From Previous
+             * @description 0.25 means +25 % on the period before
+             */
+            change_from_previous: number | null;
+            /** Rolling Average Seconds */
+            rolling_average_seconds: number;
+            /** Sports */
+            sports: components["schemas"]["SportTotalsOut"][];
+            /** Activities */
+            activities: components["schemas"]["ActivityOut"][];
+        };
+        /**
+         * ReportOut
+         * @description Response of GET /api/demo/report.
+         */
+        ReportOut: {
             /**
              * Source
              * @constant
@@ -91,13 +145,36 @@ export interface components {
             source: "synthetic";
             /** Timezone */
             timezone: string;
-            /** Weeks */
-            weeks: components["schemas"]["WeekOut"][];
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "week" | "month";
+            workload: components["schemas"]["WorkloadOut"] | null;
+            /** Periods */
+            periods: components["schemas"]["PeriodOut"][];
         };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
+        /**
+         * SportTotalsOut
+         * @description One sport's totals inside a period, largest training time first.
+         */
+        SportTotalsOut: {
+            /** Sport */
+            sport: string;
+            /** Sessions */
+            sessions: number;
+            /** Moving Seconds */
+            moving_seconds: number;
+            /** Distance Meters */
+            distance_meters: number | null;
+            /** Elevation Gain Meters */
+            elevation_gain_meters: number | null;
+            /** Average Speed Meters Per Second */
+            average_speed_meters_per_second: number | null;
+            /** Pace Seconds Per Km */
+            pace_seconds_per_km: number | null;
+            /** Average Heart Rate Bpm */
+            average_heart_rate_bpm: number | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -113,21 +190,17 @@ export interface components {
             ctx?: Record<string, never>;
         };
         /**
-         * WeekOut
-         * @description Training totals for one Monday-to-Sunday week, newest sessions first.
+         * WorkloadOut
+         * @description Acute:chronic workload ratio: last 7 days against the 28-day weekly average.
          */
-        WeekOut: {
+        WorkloadOut: {
             /**
-             * Week Start
+             * As Of
              * Format: date
              */
-            week_start: string;
-            /** Seconds By Sport */
-            seconds_by_sport: {
-                [key: string]: number;
-            };
-            /** Activities */
-            activities: components["schemas"]["ActivityOut"][];
+            as_of: string;
+            /** Acute Chronic Ratio */
+            acute_chronic_ratio: number | null;
         };
     };
     responses: never;
@@ -160,10 +233,16 @@ export interface operations {
             };
         };
     };
-    demo_weeks_api_demo_weeks_get: {
+    demo_report_api_demo_report_get: {
         parameters: {
             query?: {
-                timezone?: string;
+                period?: "week" | "month";
+                /** @description First local day, inclusive */
+                start?: string | null;
+                /** @description Last local day, inclusive */
+                end?: string | null;
+                /** @description IANA name, e.g. Europe/Berlin */
+                timezone?: string | null;
             };
             header?: never;
             path?: never;
@@ -177,7 +256,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DemoReport"];
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demo_activity_api_demo_activities__source_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityOut"];
                 };
             };
             /** @description Validation Error */

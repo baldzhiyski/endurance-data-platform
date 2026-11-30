@@ -11,7 +11,7 @@ docker build -t endurance-data-platform .
 docker run --rm -p 127.0.0.1:8000:8000 endurance-data-platform
 ```
 
-Open [the dashboard](http://127.0.0.1:8000/) and press **Load demo**, or try `GET /api/demo/weeks` in [the API docs](http://127.0.0.1:8000/docs).
+Open [the dashboard](http://127.0.0.1:8000/), or try `GET /api/demo/report` in [the API docs](http://127.0.0.1:8000/docs).
 
 ## Develop
 
@@ -43,19 +43,24 @@ backend/
   pyproject.toml          dependencies and tool settings (pytest, mypy)
   uv.lock                 exact versions of every package, committed
   endurance/
-    main.py               assembles the app: routers, dashboard mount
-    domain/training.py    training rules in plain Python
+    main.py               assembles the app: routers, error handlers, dashboard mount
+    config.py             settings from ENDURANCE_* environment variables or .env
+    domain/training.py    normalizing provider summaries into Activity objects
+    domain/reports.py     weeks and months, totals, pace, trends, workload ratio
+    domain/errors.py      domain exceptions
     sources/demo.py       synthetic activity summaries
-    api/                  routers (health, demo) and Pydantic response schemas
+    api/                  routes, response schemas, shared dependencies, error handlers
   tests/
-    domain/               rules, no HTTP
+    domain/               rules, no HTTP, including property-based tests
     api/                  HTTP behavior through TestClient
+    factories.py          builders for test activities
 frontend/src/
-  main.tsx                bootstrap only
-  app/                    App shell and MUI theme
-  api/                    client.ts (all fetch calls) and types generated from OpenAPI
-  features/training/      the week chart, session list and sport palette
-  lib/format.ts           duration, date and distance formatting
+  main.tsx                bootstrap: query cache, theme
+  app/                    App layout, theme, filters kept in the URL
+  api/                    hooks for every request, types generated from OpenAPI
+  features/report/        summary, workload gauge, charts, calendar, tables, drawer
+  features/charts/        tooltip, legend and sizing shared by the charts
+  lib/format.ts           durations, distances, pace and dates
 ```
 
 Dependencies point inward. `api` and `sources` import from `domain`, and `domain` imports neither. The rules therefore run without a server and serve the demo and Strava sources the same way. A source returns provider-shaped summaries, and the domain normalizes them.
@@ -71,7 +76,7 @@ The work is tracked as [GitHub issues](https://github.com/baldzhiyski/endurance-
 | Slice | Theme |
 |---|---|
 | 1 ✅ | Load demo, weekly totals, session drill-down, one Docker image |
-| 2 | Reporting depth: weeks and months, richer metrics, trends, workload ratio, configuration |
+| 2 ✅ | Reporting depth: weeks and months, richer metrics, trends, workload ratio, configuration |
 | 3 | PostgreSQL persistence: SQLAlchemy, Alembic, repositories, dependency injection |
 | 4 | Strava connector: OAuth2, rate limits, mocked HTTP tests |
 | 5 | Data engineering: raw, staging and mart layers, dbt, quality checks, Dagster, Parquet streams |
