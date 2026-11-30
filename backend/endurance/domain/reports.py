@@ -283,3 +283,45 @@ def acute_chronic_ratio(
         return None
     average_week = chronic / (CHRONIC_DAYS / ACUTE_DAYS)
     return acute / average_week
+
+
+@dataclass(frozen=True)
+class DailyLoad:
+    """Training load on one day, looking back from that day."""
+
+    day: date
+    acute_seconds: int  # moving time in the 7 days ending on `day`
+    chronic_weekly_seconds: float  # moving time in the 28 days ending on `day`, divided by 4
+    ratio: float | None  # acute / chronic, None without training in the 28 days
+
+
+def workload_history(
+    activities: Iterable[Activity], first_day: date, last_day: date, reporting_timezone: ZoneInfo
+) -> list[DailyLoad]:
+    """Return the workload numbers for every day from first_day to last_day, oldest first.
+
+    It is acute_chronic_ratio evaluated on each day, so a chart can show how
+    the last week compares with the usual week over time. Example: after a
+    recovery week, acute load drops below chronic load and the ratio falls
+    below 1; the next build week pushes it back above 1.
+    """
+    seconds_by_day: defaultdict[date, int] = defaultdict(int)
+    for activity in activities:
+        seconds_by_day[local_date(activity, reporting_timezone)] += activity.moving_seconds
+
+    history: list[DailyLoad] = []
+    day = first_day
+    while day <= last_day:
+        acute = sum(seconds_by_day[day - timedelta(days=n)] for n in range(ACUTE_DAYS))
+        chronic = sum(seconds_by_day[day - timedelta(days=n)] for n in range(CHRONIC_DAYS))
+        average_week = chronic / (CHRONIC_DAYS / ACUTE_DAYS)
+        history.append(
+            DailyLoad(
+                day=day,
+                acute_seconds=acute,
+                chronic_weekly_seconds=average_week,
+                ratio=acute / average_week if chronic else None,
+            )
+        )
+        day += timedelta(days=1)
+    return history

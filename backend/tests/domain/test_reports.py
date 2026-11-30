@@ -305,3 +305,30 @@ def test_workload_window_edges():
 
 def test_workload_without_history_is_unknown():
     assert reports.acute_chronic_ratio([], date(2026, 11, 1), BERLIN) is None
+
+
+# Workload history -----------------------------------------------------------
+
+
+def test_workload_history_matches_the_single_day_ratio(demo):
+    history = reports.workload_history(demo, date(2026, 10, 5), date(2026, 11, 1), BERLIN)
+
+    assert len(history) == 28
+    assert [point.day for point in history][:2] == [date(2026, 10, 5), date(2026, 10, 6)]
+    # Same formula as the single-day function, so the values match exactly.
+    assert [point.ratio for point in history] == [
+        reports.acute_chronic_ratio(demo, point.day, BERLIN) for point in history
+    ]
+    last = history[-1]
+    assert (last.acute_seconds, last.chronic_weekly_seconds) == (12900, 39900 / 4)
+
+
+def test_workload_history_before_any_training_has_no_ratio():
+    run = make_activity(1, utc(2026, 10, 20), 3600)
+
+    history = reports.workload_history(
+        [run], date(2026, 10, 18), date(2026, 10, 20), ZoneInfo("UTC")
+    )
+
+    assert [point.ratio for point in history] == [None, None, pytest.approx(4.0)]
+    assert [point.acute_seconds for point in history] == [0, 0, 3600]

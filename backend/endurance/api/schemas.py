@@ -63,6 +63,15 @@ class WorkloadOut(BaseModel):
     acute_chronic_ratio: float | None
 
 
+class LoadPointOut(BaseModel):
+    """Workload on one day: the last 7 days against the average week of the last 28."""
+
+    day: date
+    acute_seconds: int
+    chronic_weekly_seconds: float
+    ratio: float | None
+
+
 class ReportOut(BaseModel):
     """Response of GET /api/demo/report."""
 
@@ -70,4 +79,5 @@ class ReportOut(BaseModel):
     timezone: str
     period: Literal["week", "month"]
     workload: WorkloadOut | None
+    load: list[LoadPointOut] = Field(description="Daily workload from the oldest period to as_of")
     periods: list[PeriodOut]
