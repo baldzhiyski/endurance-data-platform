@@ -2,7 +2,10 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+import re
+import re
 from typing import NotRequired, TypedDict
+from unicodedata import name
 from zoneinfo import ZoneInfo
 
 
@@ -50,7 +53,22 @@ def normalize_activity(summary: ActivitySummary) -> Activity:
         "Swim": "swim",
     }
 
-    sport = sport_mapping.get(summary["sport_type"], "other")
+    def _sport_slug(name: str) -> str:
+        if not name:
+            return "other"
+        # Check for known aliases first
+        if name in sport_mapping:
+            return sport_mapping[name]
+        # Convert to snake_case
+        import re
+
+        name = re.sub(r'([A-Z]+)([A-Z][a-z])', r'\1_\2', name)
+        name = re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', name)
+        name = re.sub(r'[\s_-]+', '_', name)
+
+        return name.strip('_').lower()
+
+    sport = _sport_slug(summary["sport_type"])
 
     try:
         started_at = datetime.fromisoformat(summary["start_date"])
