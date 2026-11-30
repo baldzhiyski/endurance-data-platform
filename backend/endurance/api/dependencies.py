@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import Depends, HTTPException, Query
 
 from endurance.config import Settings, get_settings
+from endurance.domain.training import Activity
+from endurance.sources.season import load_season_activities
 
 # Route parameter type that receives the application settings.
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -39,3 +41,16 @@ def reporting_timezone(
 
 # Route parameter type that receives the validated ZoneInfo.
 ReportingTimezone = Annotated[ZoneInfo, Depends(reporting_timezone)]
+
+
+def demo_activities() -> tuple[Activity, ...]:
+    """The activities the demo routes report on: the generated 26-week season.
+
+    Tests replace this with the ten hand-checked fixtures through
+    app.dependency_overrides, so their expected numbers stay small.
+    """
+    return load_season_activities()
+
+
+# Route parameter type that receives the activities to report on.
+DemoActivities = Annotated[tuple[Activity, ...], Depends(demo_activities)]

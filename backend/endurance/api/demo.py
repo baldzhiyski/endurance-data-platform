@@ -1,4 +1,4 @@
-"""Routes over the synthetic demo source."""
+"""Routes over the demo source: a generated season, or fixtures in tests."""
 
 from dataclasses import asdict
 from datetime import date
@@ -6,22 +6,23 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from endurance.api.dependencies import ReportingTimezone
+from endurance.api.dependencies import DemoActivities, ReportingTimezone
 from endurance.api.schemas import (
     ActivityOut,
+    LoadPointOut,
     PeriodOut,
     ReportOut,
     SportTotalsOut,
     WorkloadOut,
 )
 from endurance.domain import reports
-from endurance.sources.demo import load_demo_activities
 
 demo_router = APIRouter(prefix="/api/demo", tags=["demo"])
 
 
 @demo_router.get("/report")
 def demo_report(
+    activities: DemoActivities,
     zone: ReportingTimezone,
     period: reports.Period = "week",
     start: Annotated[date | None, Query(description="First local day, inclusive")] = None,
@@ -31,7 +32,6 @@ def demo_report(
     if start is not None and end is not None and end < start:
         raise HTTPException(status_code=422, detail="end must be on or after start.")
 
-    activities = load_demo_activities()
     in_range = [
         activity
         for activity in activities
@@ -44,25 +44,30 @@ def demo_report(
     # Workload looks at ALL history up to as_of: the chronic window reaches
     # 28 days back, usually before `start`.
     workload = None
+    load: list[LoadPointOut] = []
     if activities:
         as_of = end or max(reports.local_date(activity, zone) for activity in activities)
         workload = WorkloadOut(
             as_of=as_of, acute_chronic_ratio=reports.acute_chronic_ratio(activities, as_of, zone)
         )
+        if periods:
+            history = reports.workload_history(activities, periods[-1].start, as_of, zone)
+            load = [LoadPointOut(**asdict(point)) for point in history]
 
     return ReportOut(
         source="synthetic",
         timezone=zone.key,
         period=period,
         workload=workload,
+        load=load,
         periods=[_period_out(report, trend) for report, trend in zip(periods, trends, strict=True)],
     )
 
 
 @demo_router.get("/activities/{source_id}")
-def demo_activity(source_id: int) -> ActivityOut:
+def demo_activity(source_id: int, activities: DemoActivities) -> ActivityOut:
     """One session, for the dashboard's detail drawer."""
-    for activity in load_demo_activities():
+    for activity in activities:
         if activity.source_id == source_id:
             return ActivityOut.model_validate(activity)
     raise HTTPException(status_code=404, detail=f"Activity {source_id} not found.")

@@ -15,11 +15,9 @@ The JSON keys below are the contract the dashboard is built against.
 from datetime import UTC, datetime
 
 import pytest
-from fastapi.testclient import TestClient
 
-from endurance import main
-
-REPORT_KEYS = {"source", "timezone", "period", "workload", "periods"}
+REPORT_KEYS = {"source", "timezone", "period", "workload", "load", "periods"}
+LOAD_KEYS = {"day", "acute_seconds", "chronic_weekly_seconds", "ratio"}
 WORKLOAD_KEYS = {"as_of", "acute_chronic_ratio"}
 PERIOD_KEYS = {
     "start",
@@ -42,11 +40,6 @@ SPORT_KEYS = {
 }
 
 
-@pytest.fixture
-def client() -> TestClient:
-    return TestClient(main.app)
-
-
 def test_weekly_report_contract_and_values(client):
     response = client.get("/api/demo/report")
 
@@ -62,6 +55,11 @@ def test_weekly_report_contract_and_values(client):
         "as_of": "2026-11-01",
         "acute_chronic_ratio": pytest.approx(12900 / (39900 / 4)),
     }
+
+    # Daily load from the oldest week's Monday (5 Oct) to as_of (1 Nov): 28 days.
+    assert len(report["load"]) == 28
+    assert all(set(point) == LOAD_KEYS for point in report["load"])
+    assert report["load"][-1]["ratio"] == pytest.approx(report["workload"]["acute_chronic_ratio"])
 
     newest = report["periods"][0]
     assert set(newest) == PERIOD_KEYS
@@ -113,6 +111,7 @@ def test_range_without_activities_returns_empty_periods(client):
     report = client.get("/api/demo/report", params=params).json()
 
     assert report["periods"] == []
+    assert report["load"] == []
 
 
 @pytest.mark.parametrize(
