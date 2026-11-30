@@ -60,3 +60,13 @@ def test_dashboard_dir_from_environment(monkeypatch, tmp_path: Path):
     response = TestClient(main.create_app()).get("/")
 
     assert "<title>From env</title>" in response.text
+
+
+def test_strava_secret_never_prints(monkeypatch):
+    monkeypatch.setenv("ENDURANCE_STRAVA_CLIENT_SECRET", "abc123")
+
+    settings = config.Settings(_env_file=None)
+
+    assert settings.strava_client_secret is not None
+    assert settings.strava_client_secret.get_secret_value() == "abc123"
+    assert "abc123" not in repr(settings)
