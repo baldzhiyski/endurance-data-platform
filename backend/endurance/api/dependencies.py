@@ -4,6 +4,8 @@ A dependency is a function FastAPI calls before the route, passing its result
 in as a parameter. Routes declare what they need; FastAPI builds it.
 """
 
+from collections.abc import Iterator
+from functools import lru_cache
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -12,6 +14,12 @@ from fastapi import Depends, HTTPException, Query
 from endurance.config import Settings, get_settings
 from endurance.domain.training import Activity
 from endurance.sources.season import load_season_activities
+from endurance.storage.database import session_scope
+from endurance.storage.repository import (
+    ActivityRepository,
+    InMemoryActivityRepository,
+    SqlActivityRepository,
+)
 
 # Route parameter type that receives the application settings.
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -43,13 +51,38 @@ def reporting_timezone(
 ReportingTimezone = Annotated[ZoneInfo, Depends(reporting_timezone)]
 
 
-def demo_activities() -> tuple[Activity, ...]:
-    """The activities the demo routes report on: the generated 26-week season.
+# The demo dashboard shows one athlete. Accounts arrive in slice 6.
+DEMO_ATHLETE_ID = 1
 
-    Tests replace this with the ten hand-checked fixtures through
-    app.dependency_overrides, so their expected numbers stay small.
+
+@lru_cache
+def _season_repository() -> InMemoryActivityRepository:
+    """The generated season in memory, built once per process."""
+    repository = InMemoryActivityRepository()
+    repository.save_activities(DEMO_ATHLETE_ID, "demo", load_season_activities())
+    return repository
+
+
+def activity_repository(settings: SettingsDep) -> Iterator[ActivityRepository]:
+    """Where the routes read activities from.
+
+    With ENDURANCE_DATABASE_URL set: PostgreSQL, one session per request,
+    committed when the request succeeds. Without it: the demo season in memory.
+    Tests replace this dependency with a repository holding their fixtures.
     """
-    return load_season_activities()
+    if settings.database_url is None:
+        yield _season_repository()
+        return
+    for session in session_scope(settings.database_url):
+        yield SqlActivityRepository(session)
+
+
+Repository = Annotated[ActivityRepository, Depends(activity_repository)]
+
+
+def demo_activities(repository: Repository) -> tuple[Activity, ...]:
+    """All activities of the demo athlete, from whichever repository is active."""
+    return tuple(repository.list_activities(DEMO_ATHLETE_ID))
 
 
 # Route parameter type that receives the activities to report on.

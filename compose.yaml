@@ -14,6 +14,8 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Creates the endurance_test database for integration tests on first start.
+      - ./backend/docker/create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U endurance -d endurance"]
       interval: 2s
@@ -24,6 +26,11 @@ services:
     build: .
     environment:
       ENDURANCE_DATABASE_URL: postgresql+psycopg://endurance:${POSTGRES_PASSWORD:-endurance}@db:5432/endurance
+    # Bring the schema up to date and load the demo season (both safe to repeat), then serve.
+    command: >-
+      sh -c "alembic upgrade head
+      && python -m endurance.cli seed
+      && uvicorn endurance.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

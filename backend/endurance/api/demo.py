@@ -6,7 +6,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from endurance.api.dependencies import DemoActivities, ReportingTimezone
+from endurance.api.dependencies import (
+    DEMO_ATHLETE_ID,
+    DemoActivities,
+    ReportingTimezone,
+    Repository,
+)
 from endurance.api.schemas import (
     ActivityOut,
     LoadPointOut,
@@ -65,12 +70,12 @@ def demo_report(
 
 
 @demo_router.get("/activities/{source_id}")
-def demo_activity(source_id: int, activities: DemoActivities) -> ActivityOut:
+def demo_activity(source_id: int, repository: Repository) -> ActivityOut:
     """One session, for the dashboard's detail drawer."""
-    for activity in activities:
-        if activity.source_id == source_id:
-            return ActivityOut.model_validate(activity)
-    raise HTTPException(status_code=404, detail=f"Activity {source_id} not found.")
+    activity = repository.get_activity(DEMO_ATHLETE_ID, source_id)
+    if activity is None:
+        raise HTTPException(status_code=404, detail=f"Activity {source_id} not found.")
+    return ActivityOut.model_validate(activity)
 
 
 def _period_out(report: reports.PeriodReport, trend: reports.Trend) -> PeriodOut:

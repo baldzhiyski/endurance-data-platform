@@ -12,7 +12,7 @@ to change the schema. Usage from backend/, with the database running:
 import logging
 
 from alembic import context
-from sqlalchemy import create_engine
+from sqlalchemy import Connection, create_engine
 
 from endurance.config import get_settings
 from endurance.storage.models import Base
@@ -41,13 +41,25 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Connect and change the schema, all migrations in one transaction."""
+    """Connect and change the schema, all migrations in one transaction.
+
+    Tests pass their own connection in config.attributes["connection"], so the
+    migrations run against the test database without any environment variable.
+    """
+    given = context.config.attributes.get("connection")
+    if given is not None:
+        _run(given)
+        return
     engine = create_engine(database_url())
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
-        with context.begin_transaction():
-            context.run_migrations()
+        _run(connection)
     engine.dispose()
+
+
+def _run(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    with context.begin_transaction():
+        context.run_migrations()
 
 
 if context.is_offline_mode():

@@ -7,6 +7,14 @@ A private review of endurance and multisport training. See weekly training time 
 With Docker Desktop running, from the repository root:
 
 ```powershell
+docker compose up --build
+```
+
+This starts PostgreSQL and the app. The app applies the migrations, loads the 26-week demo season (safe to repeat) and serves on port 8000. `docker compose down` stops it; add `-v` to delete the stored data too.
+
+Without a database, the single image serves the demo season from memory:
+
+```powershell
 docker build -t endurance-data-platform .
 docker run --rm -p 127.0.0.1:8000:8000 endurance-data-platform
 ```
@@ -32,6 +40,27 @@ uv run uvicorn endurance.main:app --reload
 
 To add a dependency, run `uv add <package>` or `uv add --dev <package>`. Do not edit `uv.lock` by hand.
 
+### Database
+
+Without `ENDURANCE_DATABASE_URL` the app reads the demo season from memory. To work against PostgreSQL, from `backend`:
+
+```powershell
+docker compose up -d db
+$env:ENDURANCE_DATABASE_URL = "postgresql+psycopg://endurance:endurance@127.0.0.1:5432/endurance"
+uv run alembic upgrade head              # create or update the tables
+uv run python -m endurance.cli seed      # load the demo season
+uv run python -m endurance.cli stats     # count stored rows
+```
+
+After changing `endurance/storage/models.py`, generate a migration with `uv run alembic revision --autogenerate -m "what changed"`, read the file it writes in `migrations/versions/`, then upgrade.
+
+Integration tests need their own database. Compose creates `endurance_test` on first start, and the tests refuse any database not named `*_test`:
+
+```powershell
+$env:ENDURANCE_TEST_DATABASE_URL = "postgresql+psycopg://endurance:endurance@127.0.0.1:5432/endurance_test"
+uv run pytest
+```
+
 For the dashboard, start the backend as above. In a second terminal, from `frontend`, run `npm ci` once and then `npm run dev`. Vite serves the UI and forwards `/api` to port 8000.
 
 When you change a response schema in `endurance/api/schemas.py`, run `npm run api:types` from `frontend` while the backend is running. It regenerates `src/api/schema.d.ts` from `/openapi.json`. If the frontend no longer matches the API, `npm run build` then fails at compile time instead of at runtime.
@@ -50,10 +79,14 @@ backend/
     domain/errors.py      domain exceptions
     sources/demo.py       ten hand-checked activities for tests
     sources/season.py     a generated 26-week season for the demo dashboard
+    storage/              tables, row mapping, repositories, database sessions
+    cli.py                seed and stats commands
+  migrations/             Alembic: env.py and one file per schema change
     api/                  routes, response schemas, shared dependencies, error handlers
   tests/
     domain/               rules, no HTTP, including property-based tests
     api/                  HTTP behavior through TestClient
+    storage/              repository contract tests, PostgreSQL when configured
     factories.py          builders for test activities
 frontend/src/
   main.tsx                bootstrap: query cache, theme

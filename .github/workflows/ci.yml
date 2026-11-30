@@ -12,6 +12,21 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    # A throwaway PostgreSQL for the integration tests; it disappears with the job.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: endurance
+          POSTGRES_PASSWORD: endurance
+          POSTGRES_DB: endurance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U endurance -d endurance_test"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      ENDURANCE_TEST_DATABASE_URL: postgresql+psycopg://endurance:endurance@localhost:5432/endurance_test
     defaults:
       run:
         working-directory: backend
