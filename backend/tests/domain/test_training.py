@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from endurance.domain import training
+from tests.factories import make_activity
 
 
 def _activity(
@@ -13,19 +14,7 @@ def _activity(
     moving_seconds: int,
     distance_meters: float | None,
 ) -> training.Activity:
-    return training.Activity(
-        source_id=source_id,
-        sport=sport,
-        started_at=started_at,
-        moving_seconds=moving_seconds,
-        distance_meters=distance_meters,
-        average_speed_meters_per_second=None,
-        average_heart_rate_bpm=None,
-        maximum_heart_rate_bpm=None,
-        minimum_heart_rate_bpm=None,
-        elevation_gain=None,
-        elevation_loss=None,
-    )
+    return make_activity(source_id, started_at, moving_seconds, sport, distance_meters)
 
 
 def test_normalization_preserves_missing_distance_and_converts_to_utc():

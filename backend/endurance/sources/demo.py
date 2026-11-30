@@ -1,6 +1,6 @@
 """Invented activity summaries for the local demo and repeatable tests."""
 
-from endurance.domain.training import ActivitySummary
+from endurance.domain.training import Activity, ActivitySummary, normalize_activity
 
 DEMO_ACTIVITIES: tuple[ActivitySummary, ...] = (
     {
@@ -134,3 +134,8 @@ DEMO_ACTIVITIES: tuple[ActivitySummary, ...] = (
         "elevation_loss": 30.0,
     },
 )
+
+
+def load_demo_activities() -> list[Activity]:
+    """The fixtures above, normalized exactly as live data will be."""
+    return [normalize_activity(summary) for summary in DEMO_ACTIVITIES]
