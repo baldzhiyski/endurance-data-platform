@@ -14,8 +14,9 @@ from endurance.storage.repository import InMemoryActivityRepository
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    repository = InMemoryActivityRepository()
-    repository.save_activities(DEMO_ATHLETE_ID, "demo", load_demo_activities())
+    repository = InMemoryActivityRepository.with_activities(
+        DEMO_ATHLETE_ID, "demo", load_demo_activities()
+    )
     app = main.create_app(dashboard_dir=tmp_path / "no-build")
     app.dependency_overrides[activity_repository] = lambda: repository
     yield TestClient(app)

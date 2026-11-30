@@ -4,7 +4,7 @@ A dependency is a function FastAPI calls before the route, passing its result
 in as a parameter. Routes declare what they need; FastAPI builds it.
 """
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from functools import lru_cache
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -58,12 +58,12 @@ DEMO_ATHLETE_ID = 1
 @lru_cache
 def _season_repository() -> InMemoryActivityRepository:
     """The generated season in memory, built once per process."""
-    repository = InMemoryActivityRepository()
-    repository.save_activities(DEMO_ATHLETE_ID, "demo", load_season_activities())
-    return repository
+    return InMemoryActivityRepository.with_activities(
+        DEMO_ATHLETE_ID, "demo", load_season_activities()
+    )
 
 
-def activity_repository(settings: SettingsDep) -> Iterator[ActivityRepository]:
+async def activity_repository(settings: SettingsDep) -> AsyncIterator[ActivityRepository]:
     """Where the routes read activities from.
 
     With ENDURANCE_DATABASE_URL set: PostgreSQL, one session per request,
@@ -73,16 +73,21 @@ def activity_repository(settings: SettingsDep) -> Iterator[ActivityRepository]:
     if settings.database_url is None:
         yield _season_repository()
         return
-    for session in session_scope(settings.database_url):
+    async for session in session_scope(settings.database_url):
         yield SqlActivityRepository(session)
 
 
 Repository = Annotated[ActivityRepository, Depends(activity_repository)]
 
 
-def demo_activities(repository: Repository) -> tuple[Activity, ...]:
-    """All activities of the demo athlete, from whichever repository is active."""
-    return tuple(repository.list_activities(DEMO_ATHLETE_ID))
+async def demo_activities(repository: Repository) -> tuple[Activity, ...]:
+    """All activities of the demo athlete, from whichever repository is active.
+
+    Async because loading means waiting for the database. The routes that use
+    the result stay plain `def`: FastAPI runs those in a thread pool, so their
+    CPU-heavy report calculations never block the event loop.
+    """
+    return tuple(await repository.list_activities(DEMO_ATHLETE_ID))
 
 
 # Route parameter type that receives the activities to report on.

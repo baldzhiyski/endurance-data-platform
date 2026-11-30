@@ -46,7 +46,7 @@ Without `ENDURANCE_DATABASE_URL` the app reads the demo season from memory. To w
 
 ```powershell
 docker compose up -d db
-$env:ENDURANCE_DATABASE_URL = "postgresql+psycopg://endurance:endurance@127.0.0.1:5432/endurance"
+$env:ENDURANCE_DATABASE_URL = "postgresql+psycopg://endurance:endurance@127.0.0.1:5432/endurance?sslmode=disable"
 uv run alembic upgrade head              # create or update the tables
 uv run python -m endurance.cli seed      # load the demo season
 uv run python -m endurance.cli stats     # count stored rows
@@ -57,13 +57,24 @@ After changing `endurance/storage/models.py`, generate a migration with `uv run 
 Integration tests need their own database. Compose creates `endurance_test` on first start, and the tests refuse any database not named `*_test`:
 
 ```powershell
-$env:ENDURANCE_TEST_DATABASE_URL = "postgresql+psycopg://endurance:endurance@127.0.0.1:5432/endurance_test"
+$env:ENDURANCE_TEST_DATABASE_URL = "postgresql+psycopg://endurance:endurance@127.0.0.1:5432/endurance_test?sslmode=disable"
 uv run pytest
 ```
 
 For the dashboard, start the backend as above. In a second terminal, from `frontend`, run `npm ci` once and then `npm run dev`. Vite serves the UI and forwards `/api` to port 8000.
 
 When you change a response schema in `endurance/api/schemas.py`, run `npm run api:types` from `frontend` while the backend is running. It regenerates `src/api/schema.d.ts` from `/openapi.json`. If the frontend no longer matches the API, `npm run build` then fails at compile time instead of at runtime.
+
+## Measurements
+
+**Sync against async database access (2026-11-30).** Setup: the compose stack on Docker Desktop, Windows 11 laptop. One uvicorn process, PostgreSQL 17, the 154-activity demo season. Workload: 600 requests, 20 concurrent, from httpx on the host, two runs per version.
+
+| Endpoint | Sync req/s | Async req/s | Sync median | Async median | Sync p95 | Async p95 |
+|---|---|---|---|---|---|---|
+| `/api/demo/activities/1042` (one row) | 145–149 | 125–146 | 119–124 ms | 77–95 ms | 253–318 ms | ~442 ms |
+| `/api/demo/report` (154 rows + calculations) | 47 | 50 | 423 ms | 387–392 ms | 530–536 ms | 487–498 ms |
+
+Async gave no real speed-up here. The database answers in about a millisecond. The time goes into Python work in a single process: building the report, validating and writing JSON. Async helps when requests spend most of their time waiting, for example on Strava's API in slice 4, and it lets one process hold many such waits at once. It cannot make CPU work faster. Two rules follow, and the code applies both. Database calls are `async` dependencies. The CPU-heavy report route stays a plain `def`, which FastAPI runs in a thread pool, so it never blocks the event loop. More throughput comes from more processes (`uvicorn --workers`), not from async.
 
 ## Project layout
 

@@ -5,12 +5,15 @@ classes satisfy by having the right methods, without inheriting from it.
 Routes depend only on the Protocol, so the same code runs on:
 
     InMemoryActivityRepository   the demo season or test fixtures, no database
-    SqlActivityRepository        PostgreSQL through SQLAlchemy
+    SqlActivityRepository        PostgreSQL through async SQLAlchemy
 
+The methods are `async`: reading from PostgreSQL means waiting for the
+network, and while one request waits the server can work on others.
 Example:
-    repository.save_activities(athlete_id=1, source="demo", activities=season)  # -> 154
-    repository.list_activities(athlete_id=1)                                    # 154 activities
-    repository.get_activity(athlete_id=1, source_id=1042)                       # one, or None
+    await repository.save_activities(athlete_id=1, source="demo", activities=season)
+        -> 154, the number written
+    await repository.list_activities(athlete_id=1)               -> 154 activities
+    await repository.get_activity(athlete_id=1, source_id=1042)  -> one activity, or None
 """
 
 from collections.abc import Iterable, Sequence
@@ -18,7 +21,7 @@ from typing import Protocol
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from endurance.domain.training import Activity
 from endurance.storage.mapping import to_domain, to_row
@@ -26,15 +29,17 @@ from endurance.storage.models import ActivityRow, AthleteRow
 
 
 class ActivityRepository(Protocol):
-    def list_activities(self, athlete_id: int) -> Sequence[Activity]:
+    async def list_activities(self, athlete_id: int) -> Sequence[Activity]:
         """All of an athlete's activities, oldest first."""
         ...
 
-    def get_activity(self, athlete_id: int, source_id: int) -> Activity | None:
+    async def get_activity(self, athlete_id: int, source_id: int) -> Activity | None:
         """One activity by the provider's id, or None if the athlete has no such activity."""
         ...
 
-    def save_activities(self, athlete_id: int, source: str, activities: Iterable[Activity]) -> int:
+    async def save_activities(
+        self, athlete_id: int, source: str, activities: Iterable[Activity]
+    ) -> int:
         """Insert new activities and update ones already stored. Returns how many were written.
 
         Saving the same activities twice leaves one copy of each, so a re-sync
@@ -50,14 +55,32 @@ class InMemoryActivityRepository:
         # athlete id -> (source, source id) -> activity
         self._activities: dict[int, dict[tuple[str, int], Activity]] = {}
 
-    def list_activities(self, athlete_id: int) -> Sequence[Activity]:
+    @classmethod
+    def with_activities(
+        cls, athlete_id: int, source: str, activities: Iterable[Activity]
+    ) -> "InMemoryActivityRepository":
+        """A repository already holding some activities, built without awaiting.
+
+        InMemoryActivityRepository.with_activities(1, "demo", fixtures)
+        """
+        repository = cls()
+        repository._store(athlete_id, source, activities)
+        return repository
+
+    async def list_activities(self, athlete_id: int) -> Sequence[Activity]:
         stored = self._activities.get(athlete_id, {}).values()
         return sorted(stored, key=lambda a: (a.started_at, a.source_id))
 
-    def get_activity(self, athlete_id: int, source_id: int) -> Activity | None:
-        return next((a for a in self.list_activities(athlete_id) if a.source_id == source_id), None)
+    async def get_activity(self, athlete_id: int, source_id: int) -> Activity | None:
+        activities = await self.list_activities(athlete_id)
+        return next((a for a in activities if a.source_id == source_id), None)
 
-    def save_activities(self, athlete_id: int, source: str, activities: Iterable[Activity]) -> int:
+    async def save_activities(
+        self, athlete_id: int, source: str, activities: Iterable[Activity]
+    ) -> int:
+        return self._store(athlete_id, source, activities)
+
+    def _store(self, athlete_id: int, source: str, activities: Iterable[Activity]) -> int:
         stored = self._activities.setdefault(athlete_id, {})
         count = 0
         for activity in activities:
@@ -69,25 +92,27 @@ class InMemoryActivityRepository:
 class SqlActivityRepository:
     """Activities in PostgreSQL. The caller owns the session and commits it."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def list_activities(self, athlete_id: int) -> Sequence[Activity]:
+    async def list_activities(self, athlete_id: int) -> Sequence[Activity]:
         query = (
             select(ActivityRow)
             .where(ActivityRow.athlete_id == athlete_id)
             .order_by(ActivityRow.started_at, ActivityRow.source_id)
         )
-        return [to_domain(row) for row in self._session.scalars(query)]
+        return [to_domain(row) for row in await self._session.scalars(query)]
 
-    def get_activity(self, athlete_id: int, source_id: int) -> Activity | None:
+    async def get_activity(self, athlete_id: int, source_id: int) -> Activity | None:
         query = select(ActivityRow).where(
             ActivityRow.athlete_id == athlete_id, ActivityRow.source_id == source_id
         )
-        row = self._session.scalars(query).first()
+        row = (await self._session.scalars(query)).first()
         return None if row is None else to_domain(row)
 
-    def save_activities(self, athlete_id: int, source: str, activities: Iterable[Activity]) -> int:
+    async def save_activities(
+        self, athlete_id: int, source: str, activities: Iterable[Activity]
+    ) -> int:
         rows = [_columns(to_row(a, athlete_id, source)) for a in activities]
         if not rows:
             return 0
@@ -99,16 +124,16 @@ class SqlActivityRepository:
             for name in rows[0]
             if name not in ("athlete_id", "source", "source_id")
         }
-        self._session.execute(
+        await self._session.execute(
             statement.on_conflict_do_update(constraint="uq_activity_source", set_=updatable)
         )
         return len(rows)
 
-    def ensure_athlete(self, athlete_id: int, name: str, timezone: str) -> None:
+    async def ensure_athlete(self, athlete_id: int, name: str, timezone: str) -> None:
         """Create the athlete if missing. Activities need an athlete to belong to."""
-        if self._session.get(AthleteRow, athlete_id) is None:
+        if await self._session.get(AthleteRow, athlete_id) is None:
             self._session.add(AthleteRow(id=athlete_id, name=name, timezone=timezone))
-            self._session.flush()
+            await self._session.flush()
 
 
 def _columns(row: ActivityRow) -> dict[str, object]:

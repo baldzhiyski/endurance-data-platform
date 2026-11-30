@@ -70,9 +70,9 @@ def demo_report(
 
 
 @demo_router.get("/activities/{source_id}")
-def demo_activity(source_id: int, repository: Repository) -> ActivityOut:
-    """One session, for the dashboard's detail drawer."""
-    activity = repository.get_activity(DEMO_ATHLETE_ID, source_id)
+async def demo_activity(source_id: int, repository: Repository) -> ActivityOut:
+    """One session, for the dashboard's detail drawer. Only waiting, no heavy work: async."""
+    activity = await repository.get_activity(DEMO_ATHLETE_ID, source_id)
     if activity is None:
         raise HTTPException(status_code=404, detail=f"Activity {source_id} not found.")
     return ActivityOut.model_validate(activity)

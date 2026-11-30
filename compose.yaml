@@ -25,7 +25,7 @@ services:
   app:
     build: .
     environment:
-      ENDURANCE_DATABASE_URL: postgresql+psycopg://endurance:${POSTGRES_PASSWORD:-endurance}@db:5432/endurance
+      ENDURANCE_DATABASE_URL: postgresql+psycopg://endurance:${POSTGRES_PASSWORD:-endurance}@db:5432/endurance?sslmode=disable
     # Bring the schema up to date and load the demo season (both safe to repeat), then serve.
     command: >-
       sh -c "alembic upgrade head

@@ -9,6 +9,8 @@ Typer turns type hints into command-line options: `athlete_id: int = 1`
 becomes `--athlete-id 1`, with --help generated from the docstrings.
 """
 
+import asyncio
+
 import typer
 from sqlalchemy import func, select
 from sqlalchemy.exc import ProgrammingError
@@ -16,7 +18,7 @@ from sqlalchemy.exc import ProgrammingError
 from endurance.api.dependencies import DEMO_ATHLETE_ID
 from endurance.config import get_settings
 from endurance.sources.season import load_season_activities
-from endurance.storage.database import session_scope
+from endurance.storage.database import get_engine, session_scope
 from endurance.storage.models import ActivityRow, AthleteRow
 from endurance.storage.repository import SqlActivityRepository
 
@@ -35,10 +37,7 @@ def _database_url() -> str:
 def seed(athlete_id: int = DEMO_ATHLETE_ID) -> None:
     """Store the demo season for an athlete. Safe to run again: it updates, never duplicates."""
     try:
-        for session in session_scope(_database_url()):
-            repository = SqlActivityRepository(session)
-            repository.ensure_athlete(athlete_id, name="Demo athlete", timezone="Europe/Berlin")
-            written = repository.save_activities(athlete_id, "demo", load_season_activities())
+        written = asyncio.run(_seed(_database_url(), athlete_id))
     except ProgrammingError as error:
         typer.echo(
             f"The tables are missing. Run `uv run alembic upgrade head` first.\n{error}", err=True
@@ -50,10 +49,29 @@ def seed(athlete_id: int = DEMO_ATHLETE_ID) -> None:
 @app.command()
 def stats() -> None:
     """Show how many athletes and activities are stored."""
-    for session in session_scope(_database_url()):
-        athletes = session.scalar(select(func.count()).select_from(AthleteRow))
-        activities = session.scalar(select(func.count()).select_from(ActivityRow))
+    athletes, activities = asyncio.run(_stats(_database_url()))
     typer.echo(f"{athletes} athletes, {activities} activities")
+
+
+# Typer commands are plain functions; asyncio.run starts an event loop for the
+# async database work and closes it when the work is done.
+
+
+async def _seed(database_url: str, athlete_id: int) -> int:
+    async for session in session_scope(database_url):
+        repository = SqlActivityRepository(session)
+        await repository.ensure_athlete(athlete_id, name="Demo athlete", timezone="Europe/Berlin")
+        written = await repository.save_activities(athlete_id, "demo", load_season_activities())
+    await get_engine(database_url).dispose()
+    return written
+
+
+async def _stats(database_url: str) -> tuple[int, int]:
+    async for session in session_scope(database_url):
+        athletes = await session.scalar(select(func.count()).select_from(AthleteRow)) or 0
+        activities = await session.scalar(select(func.count()).select_from(ActivityRow)) or 0
+    await get_engine(database_url).dispose()
+    return athletes, activities
 
 
 if __name__ == "__main__":

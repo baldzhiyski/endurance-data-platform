@@ -36,3 +36,12 @@ def test_tables_can_be_created() -> None:
     assert set(tables.get_table_names()) == {"athletes", "activities"}
     constraints = tables.get_unique_constraints("activities")
     assert [c["column_names"] for c in constraints] == [["athlete_id", "source", "source_id"]]
+
+
+def test_async_url_switches_driver_and_keeps_the_ssl_choice() -> None:
+    from endurance.storage.database import async_url
+
+    assert async_url("postgresql+psycopg://u:pw@127.0.0.1:5432/db?sslmode=disable") == (
+        "postgresql+asyncpg://u:pw@127.0.0.1:5432/db?ssl=disable"
+    )
+    assert async_url("postgresql+psycopg://u:pw@host/db") == "postgresql+asyncpg://u:pw@host/db"
