@@ -1,14 +1,14 @@
-import { Paper, Typography } from '@mui/material';
 import type { PeriodSummary } from '../../api/types';
 import { duration, fromIsoDate, localIsoDate } from '../../lib/format';
 import { useChartTooltip } from '../charts/ChartTooltip';
 import { useElementWidth } from '../charts/useElementWidth';
+import { Panel } from './Panel';
 import { sportInfo } from './sports';
 
-// Squares grow to fill the card for short ranges (up to 28 px) and stay at
+// Squares grow to fill the card for short ranges (up to 44 px) and stay at
 // 12 px with horizontal scrolling for long ones, such as a whole year.
 const MIN_CELL = 12;
-const MAX_CELL = 28;
+const MAX_CELL = 44;
 const GAP = 3;
 const LEFT = 30; // room for the weekday labels
 const TOP = 18; // room for the month labels
@@ -65,20 +65,20 @@ export function TrainingCalendar({ periods, timezone }: { periods: PeriodSummary
   }
 
   return (
-    <Paper component="section" variant="outlined" className="panel" aria-labelledby="calendar-heading">
-      <div className="panel__head">
-        <div>
-          <Typography component="h2" variant="h6" id="calendar-heading">Training calendar</Typography>
-          <Typography variant="body2" color="text.secondary">
-            {trainingDays.length} training days, in {timezone.replace('_', ' ')} time.
-          </Typography>
-        </div>
+    <Panel
+      id="calendar"
+      checkpoint="CP 09 · Consistency"
+      title="Training calendar"
+      subtitle={`${trainingDays.length} training days, in ${timezone.replace('_', ' ')} time.`}
+      className="panel--wide"
+      action={
         <div className="ramp-legend" aria-hidden="true">
           <span>Less</span>
           {[EMPTY, ...RAMP].map((shade) => <i key={shade} style={{ background: shade }} />)}
           <span>More</span>
         </div>
-      </div>
+      }
+    >
       <div ref={ref} className="chart chart--scroll" onPointerLeave={tooltip.hide}>
         <svg width={width} height={height} role="img" aria-label={`Training calendar with ${trainingDays.length} training days`}>
           {['Mon', 'Wed', 'Fri'].map((label, i) => (
@@ -114,15 +114,18 @@ export function TrainingCalendar({ periods, timezone }: { periods: PeriodSummary
         </svg>
         {tooltip.element}
       </div>
-      <table className="visually-hidden">
-        <caption>Training days</caption>
-        <tbody>
-          {trainingDays.map((day) => (
-            <tr key={day.iso}><th scope="row">{day.iso}</th><td>{duration(day.seconds)}</td></tr>
-          ))}
-        </tbody>
-      </table>
-    </Paper>
+      {/* Hidden from view, read by screen readers. The wrapper clips the rows, so they do not stretch the page. */}
+      <div className="visually-hidden">
+        <table>
+          <caption>Training days</caption>
+          <tbody>
+            {trainingDays.map((day) => (
+              <tr key={day.iso}><th scope="row">{day.iso}</th><td>{duration(day.seconds)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }
 

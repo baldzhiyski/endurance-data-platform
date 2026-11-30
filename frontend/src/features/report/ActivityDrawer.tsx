@@ -44,7 +44,6 @@ export function ActivityDrawer({ sourceId, timezone, onClose }: Props) {
             <Detail label="Maximum heart rate" value={activity.maximum_heart_rate === null ? undefined : bpm(activity.maximum_heart_rate)} />
             <Detail label="Minimum heart rate" value={activity.minimum_heart_rate === null ? undefined : bpm(activity.minimum_heart_rate)} />
           </dl>
-          <Typography variant="body2" color="text.secondary">Session {activity.source_id} · synthetic demo data</Typography>
         </>
       )}
     </Drawer>

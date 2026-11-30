@@ -6,9 +6,9 @@ export const theme = createTheme({
   palette: {
     mode: 'dark',
     primary: { main: '#c5ee78', contrastText: '#111718' },
-    background: { default: '#111718', paper: '#192223' },
-    text: { primary: '#eef2f1', secondary: '#9fabab' },
-    divider: '#2c3839',
+    background: { default: '#090d0d', paper: '#141a19' },
+    text: { primary: '#eef2f1', secondary: '#95a3a2' },
+    divider: '#253030',
   },
   typography: {
     fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',

@@ -1,6 +1,6 @@
-import { Paper, Typography } from '@mui/material';
 import type { PeriodSummary } from '../../api/types';
 import { bpm, duration, effort, km, meters } from '../../lib/format';
+import { Panel } from './Panel';
 import { sportInfo } from './sports';
 
 /**
@@ -8,12 +8,11 @@ import { sportInfo } from './sports';
  * API already sorts them). The thin bar shows each sport's share of the time.
  * Pace or speed depends on the sport: 5:12 /km for a run, 28.4 km/h for a ride.
  */
-export function SportBreakdown({ summary }: { summary: PeriodSummary }) {
+export function SportBreakdown({ summary, title }: { summary: PeriodSummary; title: string }) {
   return (
-    <Paper component="section" variant="outlined" className="panel" aria-labelledby="sports-heading">
-      <Typography component="h2" variant="h6" id="sports-heading">By sport</Typography>
+    <Panel id="sports" checkpoint="CP 10 · Breakdown" title={title}>
       {summary.sports.length === 0 ? (
-        <Typography color="text.secondary">No training in this period.</Typography>
+        <p className="panel__subtitle">No training in this period.</p>
       ) : (
         <div className="table-scroll">
           <table className="data-table sport-table">
@@ -51,6 +50,6 @@ export function SportBreakdown({ summary }: { summary: PeriodSummary }) {
           </table>
         </div>
       )}
-    </Paper>
+    </Panel>
   );
 }

@@ -1,6 +1,6 @@
-import { Paper, Typography } from '@mui/material';
 import type { PeriodSummary } from '../../api/types';
 import { duration, effort, km, weekday } from '../../lib/format';
+import { Panel } from './Panel';
 import { sportInfo } from './sports';
 
 type Props = { summary: PeriodSummary; timezone: string; onOpen: (sourceId: number) => void };
@@ -8,10 +8,9 @@ type Props = { summary: PeriodSummary; timezone: string; onOpen: (sourceId: numb
 /** The sessions behind the selected period, newest first. Each row opens the detail drawer. */
 export function SessionList({ summary, timezone, onOpen }: Props) {
   return (
-    <Paper component="section" variant="outlined" className="panel" aria-labelledby="sessions-heading">
-      <Typography component="h2" variant="h6" id="sessions-heading">Sessions</Typography>
+    <Panel id="sessions" checkpoint="CP 11 · Sessions" title={`${summary.activities.length} sessions`}>
       {summary.activities.length === 0 ? (
-        <Typography color="text.secondary">No sessions in this period.</Typography>
+        <p className="panel__subtitle">No sessions in this period.</p>
       ) : (
         <ul className="session-list">
           {summary.activities.map((activity) => {
@@ -40,6 +39,6 @@ export function SessionList({ summary, timezone, onOpen }: Props) {
           })}
         </ul>
       )}
-    </Paper>
+    </Panel>
   );
 }

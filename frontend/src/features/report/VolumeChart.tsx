@@ -1,9 +1,10 @@
 import { useState, type KeyboardEvent } from 'react';
-import { Button, Paper, Typography } from '@mui/material';
+import { Button } from '@mui/material';
 import type { Period, PeriodSummary } from '../../api/types';
 import { duration, hours, periodLabel, signedPercent } from '../../lib/format';
 import { Legend, useChartTooltip, type TooltipContent } from '../charts/ChartTooltip';
 import { useElementWidth } from '../charts/useElementWidth';
+import { Panel } from './Panel';
 import { orderSports, sportInfo } from './sports';
 
 const HEIGHT = 260;
@@ -71,16 +72,18 @@ export function VolumeChart({ periods, period, selected, onSelect }: Props) {
   }
 
   return (
-    <Paper component="section" variant="outlined" className="panel" aria-labelledby="volume-heading">
-      <div className="panel__head">
-        <div>
-          <Typography component="h2" variant="h6" id="volume-heading">Training time by {period}</Typography>
-          <Typography variant="body2" color="text.secondary">Select a column to see that {period} below.</Typography>
-        </div>
+    <Panel
+      id="volume"
+      checkpoint="CP 03 · Volume"
+      title={`Training time by ${period}`}
+      subtitle={`Select a column to open that ${period} below.`}
+      className="panel--wide"
+      action={
         <Button size="small" onClick={() => setShowTable((value) => !value)} aria-expanded={showTable}>
           {showTable ? 'Hide table' : 'Show table'}
         </Button>
-      </div>
+      }
+    >
       <Legend
         items={[
           ...sports.map((sport) => ({ key: sport, label: sportInfo(sport).label, color: sportInfo(sport).color })),
@@ -108,7 +111,7 @@ export function VolumeChart({ periods, period, selected, onSelect }: Props) {
               return [{ sport, bottom, top: stacked }];
             });
             return (
-              <g key={p.start}>
+              <g key={p.start} className="column" style={{ animationDelay: `${Math.min(index * 18, 400)}ms` }}>
                 {isSelected && <rect className="column-selected" x={MARGIN.left + band * index + 1} y={MARGIN.top - 6} width={Math.max(0, band - 2)} height={plotHeight + 6} rx={6} />}
                 {segments.map((segment, i) => {
                   const isTop = i === segments.length - 1;
@@ -156,7 +159,7 @@ export function VolumeChart({ periods, period, selected, onSelect }: Props) {
         {tooltip.element}
       </div>
       {showTable && <VolumeTable periods={periods} period={period} sports={sports} />}
-    </Paper>
+    </Panel>
   );
 }
 

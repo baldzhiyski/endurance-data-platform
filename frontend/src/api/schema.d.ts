@@ -105,6 +105,23 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * LoadPointOut
+         * @description Workload on one day: the last 7 days against the average week of the last 28.
+         */
+        LoadPointOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Acute Seconds */
+            acute_seconds: number;
+            /** Chronic Weekly Seconds */
+            chronic_weekly_seconds: number;
+            /** Ratio */
+            ratio: number | null;
+        };
+        /**
          * PeriodOut
          * @description One week or month with its trend values.
          */
@@ -151,6 +168,11 @@ export interface components {
              */
             period: "week" | "month";
             workload: components["schemas"]["WorkloadOut"] | null;
+            /**
+             * Load
+             * @description Daily workload from the oldest period to as_of
+             */
+            load: components["schemas"]["LoadPointOut"][];
             /** Periods */
             periods: components["schemas"]["PeriodOut"][];
         };

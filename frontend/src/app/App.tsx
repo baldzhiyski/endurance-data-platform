@@ -1,20 +1,26 @@
-import { Alert, Button, Skeleton, Typography } from '@mui/material';
+import { Alert, Button, Skeleton } from '@mui/material';
 import { useReport } from '../api/client';
-import type { Period } from '../api/types';
+import type { Period, PeriodSummary } from '../api/types';
+import { duration, km, meters, periodLabel, rangeLabel, signedPercent } from '../lib/format';
 import { ActivityDrawer } from '../features/report/ActivityDrawer';
-import { ContourArt } from '../features/report/ContourArt';
-import { FilterBar } from '../features/report/FilterBar';
-import { PeriodSummaryCard } from '../features/report/PeriodSummaryCard';
+import { ClimbChart } from '../features/report/ClimbChart';
+import { HeroStats } from '../features/report/HeroStats';
+import { Highlights } from '../features/report/Highlights';
+import { LoadChart } from '../features/report/LoadChart';
+import { PaceHeartRate } from '../features/report/PaceHeartRate';
 import { SessionList } from '../features/report/SessionList';
 import { SportBreakdown } from '../features/report/SportBreakdown';
+import { SportMix } from '../features/report/SportMix';
+import { TopBar } from '../features/report/TopBar';
 import { TrainingCalendar } from '../features/report/TrainingCalendar';
 import { VolumeChart } from '../features/report/VolumeChart';
+import { WeeklyRhythm } from '../features/report/WeeklyRhythm';
 import { WorkloadGauge } from '../features/report/WorkloadGauge';
 import { useUrlState } from './useUrlState';
 
 /**
  * The dashboard. All state lives in the URL, for example
- *   /?period=month&start=2026-10-01&selected=2026-10-01&activity=9
+ *   /?period=month&start=2026-09-07&selected=2026-10-01&activity=1042
  * so every view can be bookmarked and the back button undoes a change.
  */
 export function App() {
@@ -27,87 +33,98 @@ export function App() {
 
   const report = useReport({ period, start, end });
   const periods = report.data?.periods ?? [];
+  const timezone = report.data?.timezone ?? 'UTC';
   // The selected column, or the newest period when nothing (or something stale) is selected.
   const selected = periods.find((p) => p.start === url.get('selected')) ?? periods[0];
   // While a new filter loads, the old report stays on screen, dimmed.
   const refreshing = report.isFetching && report.isPlaceholderData;
+  const open = (id: number) => url.update({ activity: String(id) });
 
   return (
-    <main className="dashboard">
-      <header className="hero">
-        <ContourArt />
-        <p className="hero__kicker">Endurance Data Platform</p>
-        <h1 className="hero__title">Training review</h1>
-        <p className="hero__lead">Weekly and monthly volume across every sport, the sessions behind each total, and how this week compares with the last four.</p>
-      </header>
-
-      <FilterBar
+    <>
+      <TopBar
         period={period}
-        start={start}
-        end={end}
+        range={{ start, end }}
         timezone={report.data?.timezone}
         // A new grouping or range makes the old selection meaningless, so it is cleared.
-        onChange={(changes) => url.update({ ...changes, selected: undefined })}
-        onReset={() => url.update({ start: undefined, end: undefined, selected: undefined })}
+        onPeriod={(value) => url.update({ period: value, selected: undefined })}
+        onRange={(range) => url.update({ start: range.start, end: range.end, selected: undefined })}
       />
+      <main className="dashboard">
+        {report.isPending && <LoadingLayout />}
 
-      {report.isPending && <LoadingLayout />}
+        {report.error && (
+          <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => report.refetch()}>Retry</Button>}>
+            {report.error.message}
+          </Alert>
+        )}
 
-      {report.error && (
-        <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => report.refetch()}>Retry</Button>}>
-          {report.error.message}
-        </Alert>
-      )}
+        {report.data && periods.length === 0 && (
+          <Alert severity="info">No training in this date range. Widen the dates or choose “All”.</Alert>
+        )}
 
-      {report.data && periods.length === 0 && (
-        <Alert severity="info">No training in this date range. Widen the dates or choose “All dates”.</Alert>
-      )}
-
-      {report.data && selected && (
-        <div className={refreshing ? 'layout is-refreshing' : 'layout'} aria-busy={refreshing}>
-          <div className="layout__summary">
-            <PeriodSummaryCard summary={selected} period={period} />
-            <WorkloadGauge workload={report.data.workload} />
+        {report.data && selected && (
+          <div className={refreshing ? 'grid is-refreshing' : 'grid'} aria-busy={refreshing}>
+            <div className="span-12"><HeroStats periods={periods} period={period} /></div>
+            <div className="span-8"><LoadChart load={report.data.load} /></div>
+            <div className="span-4"><WorkloadGauge workload={report.data.workload} /></div>
+            <div className="span-12">
+              <VolumeChart periods={periods} period={period} selected={selected.start} onSelect={(value) => url.update({ selected: value }, false)} />
+            </div>
+            <div className="span-5"><SportMix periods={periods} /></div>
+            <div className="span-7"><WeeklyRhythm periods={periods} timezone={timezone} /></div>
+            <div className="span-6"><PaceHeartRate periods={periods} timezone={timezone} onOpen={open} /></div>
+            <div className="span-6"><ClimbChart periods={periods} timezone={timezone} /></div>
+            <div className="span-12"><Highlights periods={periods} period={period} timezone={timezone} onOpen={open} /></div>
+            <div className="span-12"><TrainingCalendar periods={periods} timezone={timezone} /></div>
+            <div className="span-12"><SelectedPeriod summary={selected} period={period} /></div>
+            <div className="span-7"><SportBreakdown summary={selected} title={`By sport, ${periodLabel(selected.start, period).toLowerCase()}`} /></div>
+            <div className="span-5"><SessionList summary={selected} timezone={timezone} onOpen={open} /></div>
           </div>
-          <VolumeChart
-            periods={periods}
-            period={period}
-            selected={selected.start}
-            onSelect={(value) => url.update({ selected: value }, false)}
-          />
-          <TrainingCalendar periods={periods} timezone={report.data.timezone} />
-          <div className="layout__details">
-            <SportBreakdown summary={selected} />
-            <SessionList summary={selected} timezone={report.data.timezone} onOpen={(id) => url.update({ activity: String(id) })} />
-          </div>
+        )}
+
+        <ActivityDrawer sourceId={activityId} timezone={timezone} onClose={() => url.update({ activity: undefined })} />
+      </main>
+    </>
+  );
+}
+
+/**
+ * The strip that opens the detail section: which week or month the tables
+ * below describe, with its key numbers. Example: "Week of 23 Nov · 5 h 15 min
+ * · −34 % on the week before".
+ */
+function SelectedPeriod({ summary, period }: { summary: PeriodSummary; period: Period }) {
+  const distance = summary.sports.reduce((t, s) => t + (s.distance_meters ?? 0), 0);
+  const climb = summary.sports.reduce((t, s) => t + (s.elevation_gain_meters ?? 0), 0);
+  const change = summary.change_from_previous;
+  return (
+    <section className="selected" aria-label={`Selected ${period}`}>
+      <div>
+        <p className="panel__checkpoint">Selected {period} · {rangeLabel(summary.start, summary.end)}</p>
+        <h2 className="selected__title">{periodLabel(summary.start, period)}</h2>
+      </div>
+      <dl className="selected__stats">
+        <div><dt>Time</dt><dd>{duration(summary.moving_seconds)}</dd></div>
+        <div><dt>Distance</dt><dd>{distance ? km(distance) : '–'}</dd></div>
+        <div><dt>Climbed</dt><dd>{climb ? meters(climb) : '–'}</dd></div>
+        <div>
+          <dt>Change</dt>
+          <dd>{change === null ? '–' : <><span aria-hidden="true">{change > 0 ? '↑ ' : change < 0 ? '↓ ' : ''}</span>{signedPercent(change)}</>}</dd>
         </div>
-      )}
-
-      <ActivityDrawer
-        sourceId={activityId}
-        timezone={report.data?.timezone ?? 'UTC'}
-        onClose={() => url.update({ activity: undefined })}
-      />
-
-      <footer className="footer">
-        <Typography variant="body2" color="text.secondary">
-          Synthetic demo data. It tests the software and says nothing about anyone’s real training.
-        </Typography>
-      </footer>
-    </main>
+      </dl>
+    </section>
   );
 }
 
 /** Placeholder shapes for the first load only; later loads keep the old report on screen. */
 function LoadingLayout() {
   return (
-    <div className="layout" aria-label="Loading report">
-      <div className="layout__summary">
-        <Skeleton variant="rounded" height={230} />
-        <Skeleton variant="rounded" height={230} />
-      </div>
-      <Skeleton variant="rounded" height={360} />
-      <Skeleton variant="rounded" height={190} />
+    <div className="grid" aria-label="Loading report">
+      <div className="span-12"><Skeleton variant="rounded" height={300} /></div>
+      <div className="span-8"><Skeleton variant="rounded" height={340} /></div>
+      <div className="span-4"><Skeleton variant="rounded" height={340} /></div>
+      <div className="span-12"><Skeleton variant="rounded" height={380} /></div>
     </div>
   );
 }

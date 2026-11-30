@@ -48,7 +48,8 @@ backend/
     domain/training.py    normalizing provider summaries into Activity objects
     domain/reports.py     weeks and months, totals, pace, trends, workload ratio
     domain/errors.py      domain exceptions
-    sources/demo.py       synthetic activity summaries
+    sources/demo.py       ten hand-checked activities for tests
+    sources/season.py     a generated 26-week season for the demo dashboard
     api/                  routes, response schemas, shared dependencies, error handlers
   tests/
     domain/               rules, no HTTP, including property-based tests
