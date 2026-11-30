@@ -58,3 +58,11 @@ def test_api_works_without_a_dashboard_build(tmp_path: Path) -> None:
     client = make_client(tmp_path / "missing-dist")
 
     assert client.get("/api/health").status_code == 200
+
+
+def test_index_is_revalidated_and_hashed_assets_are_cached_for_good(build_dir: Path) -> None:
+    client = make_client(build_dir)
+
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    asset = client.get("/assets/index-abc123.js").headers["cache-control"]
+    assert asset == "public, max-age=31536000, immutable"
