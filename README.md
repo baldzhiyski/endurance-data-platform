@@ -1,6 +1,10 @@
 # Endurance Data Platform
 
-A private review of endurance and multisport training. See weekly training time by sport and open a week to inspect the activities behind the totals. The demo is synthetic. Strava is the planned live source.
+A multisport training review with a small data platform behind it. The dashboard shows weeks or months of training by sport: training load and the workload ratio, pace against heart rate, climbing, a training calendar, highlights, and every session behind each total. Activities come from Strava (OAuth, incremental sync) or from a generated demo year, and move through a raw layer, a clean activities table and dbt marts with data quality checks.
+
+The demo data is generated (`backend/endurance/sources/season.py`): one year of a made-up trail runner, 297 sessions in 9 sports, five races, a flu break and a training camp. No real person's activities are in this repository.
+
+Stack: Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL 17, Alembic, dbt, React, TypeScript, Vite, Material UI, Docker, GitHub Actions.
 
 ## Run it with Docker
 
@@ -10,7 +14,7 @@ With Docker Desktop running, from the repository root:
 docker compose up --build
 ```
 
-This starts PostgreSQL and the app. The app applies the migrations, loads the 26-week demo season (safe to repeat) and serves on port 8000. `docker compose down` stops it; add `-v` to delete the stored data too.
+This starts PostgreSQL and the app. The app applies the migrations, loads the generated demo year (safe to repeat), builds the marts and serves on port 8000. `docker compose down` stops it; add `-v` to delete the stored data too.
 
 Without a database, the single image serves the demo season from memory:
 
@@ -104,7 +108,7 @@ backend/
     domain/reports.py     weeks and months, totals, pace, trends, workload ratio
     domain/errors.py      domain exceptions
     sources/demo.py       ten hand-checked activities for tests
-    sources/season.py     a generated 26-week season for the demo dashboard
+    sources/season.py     a generated year of training for the demo and the showcase
     storage/              tables, row mapping, repositories, database sessions
     api/                  routes, response schemas, shared dependencies, error handlers
     pipeline/ingest.py    raw landing, versions, cursor, rebuilding activities from raw

@@ -140,11 +140,11 @@ async def test_an_implausible_value_stops_the_marts_and_is_reported(engine, data
     heart_rate = next(n for name, n in failed.items() if "average_heart_rate" in name)
     assert (heart_rate.status, heart_rate.failures) == ("fail", 1)
     assert failed["fct_activities"].status == "skipped"
-    # The marts still hold the last good build: 154 sessions, not 155.
+    # The marts still hold the last good build: the season, without the bad session.
     assert (
         await rows(engine, "select count(*) from marts.fct_activities where athlete_id = :athlete")
         == marts_before
-        == [(154,)]
+        == [(len(generate_season()),)]
     )
     # The bad row is kept for inspection in the quality schema.
     stored = await rows(

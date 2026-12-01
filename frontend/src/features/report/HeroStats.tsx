@@ -9,8 +9,8 @@ const integer = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 
 /**
  * The opening band: four large totals for the whole range, each with a small
- * trend line of the same measure per week or month. Example, the 26-week demo season:
- * 197 h, 2,592 km, 38,231 m climbed, 154 sessions.
+ * trend line of the same measure per week or month. Example, the demo year:
+ * 358 h, 4,111 km, 86,525 m climbed, 297 sessions.
  */
 export function HeroStats({ periods, period }: Props) {
   const oldestFirst = [...periods].reverse();

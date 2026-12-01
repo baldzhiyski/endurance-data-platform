@@ -5,7 +5,7 @@ const reducedMotion = () =>
 
 /**
  * Animate a number from its previous value to `target`, for headline figures.
- * Example: switching from 4 weeks to 26 weeks counts 14 h up to 197 h in
+ * Example: switching from 4 weeks to All counts 14 h up to 358 h in
  * about 0.8 s. People who ask their system for reduced motion get the final
  * value at once.
  */

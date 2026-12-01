@@ -11,8 +11,8 @@ The methods are `async`: reading from PostgreSQL means waiting for the
 network, and while one request waits the server can work on others.
 Example:
     await repository.save_activities(athlete_id=1, source="demo", activities=season)
-        -> 154, the number written
-    await repository.list_activities(athlete_id=1, source="demo")                -> 154 activities
+        -> 297, the number written
+    await repository.list_activities(athlete_id=1, source="demo")                -> 297 activities
     await repository.get_activity(athlete_id=1, source="demo", source_id=1042)   -> one, or None
 """
 

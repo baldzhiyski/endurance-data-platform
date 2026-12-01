@@ -15,7 +15,7 @@ const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone:
 /**
  * Metres climbed, added up day by day, so the line only ever goes up and
  * reads like an elevation profile of the whole range. Example: the demo season's
- * 38,231 m is about 8 times the height of Mont Blanc (4,806 m).
+ * 86,525 m is about 18 times the height of Mont Blanc (4,806 m).
  */
 export function ClimbChart({ periods, timezone }: { periods: PeriodSummary[]; timezone: string }) {
   const [ref, width] = useElementWidth<HTMLDivElement>();

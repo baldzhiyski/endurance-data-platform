@@ -153,7 +153,7 @@ async def test_the_activities_can_be_rebuilt_from_raw_with_identical_reports(ses
     result = await rebuild(session, athlete, "demo")
 
     after = summarize_periods(await repository.list_activities(athlete, "demo"), BERLIN, "week")
-    assert result.saved == 154
+    assert result.saved == len(generate_season())
     assert after == before
 
 
