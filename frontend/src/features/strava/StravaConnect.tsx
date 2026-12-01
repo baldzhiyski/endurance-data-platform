@@ -21,8 +21,9 @@ export function StravaMark({ size = 18, color = 'currentColor' }: { size?: numbe
  *   not set up    greyed out, the tooltip says which file to fill in
  *   not connected the orange "Connect with Strava" button, a plain link, so the
  *                 browser goes to Strava's approval page and comes back
- *   connected     a badge; its menu offers "Sync" (import the last 180 days,
- *                 then show "My Strava") and "Disconnect"
+ *   connected     a badge; its menu offers "Sync now" (import what is new since
+ *                 the last sync, the last 180 days the first time, then show
+ *                 "My Strava") and "Disconnect"
  */
 export function StravaConnect() {
   const status = useStravaStatus();
@@ -68,17 +69,20 @@ export function StravaConnect() {
           disabled={sync.isPending}
           onClick={() => {
             setMenuAnchor(null);
-            sync.mutate(180, {
+            sync.mutate(undefined, {
               onSuccess: (result) => {
-                const skipped = result.skipped ? `, ${result.skipped} skipped` : '';
-                setNotice({ ok: true, text: `Imported ${result.saved} activities from the last 180 days${skipped}.` });
+                const rejected = result.rejected ? `, ${result.rejected} with unusable data` : '';
+                const text = result.landed
+                  ? `Imported ${result.landed} new or changed activities${rejected}.`
+                  : 'Everything is up to date.';
+                setNotice({ ok: true, text });
                 url.update({ source: 'strava', selected: undefined });
               },
               onError: (error) => setNotice({ ok: false, text: error.message }),
             });
           }}
         >
-          {sync.isPending ? 'Syncing…' : 'Sync last 180 days'}
+          {sync.isPending ? 'Syncing…' : 'Sync now'}
         </MenuItem>
         <Divider />
         <MenuItem

@@ -94,6 +94,13 @@ export interface paths {
         /**
          * Connect
          * @description Start the sign-in: remember a random state in a cookie, then go to Strava.
+         *
+         *     The cookie must live on the same address Strava returns to. Browsers treat
+         *     127.0.0.1:8000 and localhost:8000 as different sites, so a sign-in started
+         *     on one cannot finish on the other. Example: the dashboard is open on
+         *     http://127.0.0.1:8000 and the redirect URI is http://localhost:8000/...;
+         *     this route first sends the browser to http://localhost:8000/api/strava/connect
+         *     and starts the sign-in there.
          */
         get: operations["connect_api_strava_connect_get"];
         put?: never;
@@ -135,7 +142,10 @@ export interface paths {
         put?: never;
         /**
          * Sync
-         * @description Import recent activities. Safe to repeat: known activities are updated, not copied.
+         * @description Import new and edited activities. Safe to repeat: unchanged activities are skipped.
+         *
+         *     Without ?days= the sync continues from the last one (see window_start);
+         *     with it, the whole window is read again, e.g. ?days=730 for two years.
          */
         post: operations["sync_api_strava_sync_post"];
         delete?: never;
@@ -156,7 +166,7 @@ export interface paths {
         post?: never;
         /**
          * Disconnect
-         * @description Revoke the app's access at Strava, then delete the tokens and the imported activities.
+         * @description Revoke the app's access at Strava, then delete the tokens and all imported data.
          */
         delete: operations["disconnect_api_strava_connection_delete"];
         options?: never;
@@ -311,12 +321,6 @@ export interface components {
         };
         /** SyncOut */
         SyncOut: {
-            /** Fetched */
-            fetched: number;
-            /** Saved */
-            saved: number;
-            /** Skipped */
-            skipped: number;
             /**
              * After
              * Format: date-time
@@ -327,6 +331,16 @@ export interface components {
              * Format: date-time
              */
             before: string;
+            /** Received */
+            received: number;
+            /** Landed */
+            landed: number;
+            /** Unchanged */
+            unchanged: number;
+            /** Saved */
+            saved: number;
+            /** Rejected */
+            rejected: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -536,8 +550,8 @@ export interface operations {
     sync_api_strava_sync_post: {
         parameters: {
             query?: {
-                /** @description How far back to import */
-                days?: number;
+                /** @description Re-read this many days instead of syncing incrementally */
+                days?: number | null;
             };
             header?: never;
             path?: never;

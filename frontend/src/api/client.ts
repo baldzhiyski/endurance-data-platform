@@ -1,6 +1,6 @@
 // The only module that knows URLs. Components call these through hooks.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Activity, Period, Report, StravaStatus } from './types';
+import type { Activity, Period, Report, StravaStatus, SyncResult } from './types';
 
 export class ApiError extends Error {}
 
@@ -64,14 +64,16 @@ export function useDisconnectStrava() {
   });
 }
 
-export type SyncResult = { fetched: number; saved: number; skipped: number };
-
-/** Import recent Strava activities, then reload every report so the new data shows. */
+/**
+ * Import new and edited Strava activities, then reload every report so they show.
+ * Without `days` the backend continues from the last sync; with it, it re-reads that window.
+ */
 export function useSyncStrava() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (days: number) => {
-      const response = await fetch(`/api/strava/sync?days=${days}`, { method: 'POST' });
+    mutationFn: async (days?: number) => {
+      const query = days === undefined ? '' : `?days=${days}`;
+      const response = await fetch(`/api/strava/sync${query}`, { method: 'POST' });
       const body: unknown = await response.json().catch(() => undefined);
       if (!response.ok) {
         const detail = typeof body === 'object' && body !== null && 'detail' in body ? body.detail : undefined;

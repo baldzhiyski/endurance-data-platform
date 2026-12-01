@@ -1,0 +1,17 @@
+# How dbt connects. The values come from environment variables that
+# endurance/pipeline/transform.py derives from ENDURANCE_DATABASE_URL,
+# so there is one place to configure the database.
+endurance:
+  target: app
+  outputs:
+    app:
+      type: postgres
+      host: "{{ env_var('DBT_HOST') }}"
+      port: "{{ env_var('DBT_PORT') | as_number }}"
+      user: "{{ env_var('DBT_USER') }}"
+      password: "{{ env_var('DBT_PASSWORD') }}"
+      dbname: "{{ env_var('DBT_DBNAME') }}"
+      sslmode: "{{ env_var('DBT_SSLMODE', 'prefer') }}"
+      # Only used for models without their own schema; every model sets one.
+      schema: public
+      threads: 4

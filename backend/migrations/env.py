@@ -56,8 +56,25 @@ def run_migrations_online() -> None:
     engine.dispose()
 
 
+# Schemas Alembic manages. dbt owns staging, marts and quality (see backend/dbt);
+# without this filter autogenerate would offer to drop dbt's tables.
+MANAGED_SCHEMAS = {None, "public", "raw"}
+
+
+def include_name(name: str | None, type_: str, parent_names: object) -> bool:
+    if type_ == "schema":
+        return name in MANAGED_SCHEMAS
+    return True
+
+
 def _run(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        include_schemas=True,
+        include_name=include_name,
+    )
     with context.begin_transaction():
         context.run_migrations()
 

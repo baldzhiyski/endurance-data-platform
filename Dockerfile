@@ -16,6 +16,7 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --locked --no-dev
 COPY backend/endurance ./endurance
 COPY backend/migrations ./migrations
+COPY backend/dbt ./dbt
 COPY --from=web /build/dist /app/frontend/dist
 ENV PATH="/app/backend/.venv/bin:$PATH"
 USER 65532:65532

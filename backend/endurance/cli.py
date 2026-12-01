@@ -2,8 +2,10 @@
 
 From backend/, with ENDURANCE_DATABASE_URL set and migrations applied:
 
-    uv run python -m endurance.cli seed      load the 26-week demo season
-    uv run python -m endurance.cli stats     count what is stored
+    uv run python -m endurance.cli seed        land the 26-week demo season in raw, build activities
+    uv run python -m endurance.cli transform   build the marts with dbt and run the quality checks
+    uv run python -m endurance.cli rebuild     rebuild the activities table from the raw layer
+    uv run python -m endurance.cli stats       count what is stored in each layer
 
 Typer turns type hints into command-line options: `athlete_id: int = 1`
 becomes `--athlete-id 1`, with --help generated from the docstrings.
@@ -18,10 +20,12 @@ from sqlalchemy.exc import ProgrammingError
 
 from endurance.api.dependencies import DEMO_ATHLETE_ID
 from endurance.config import get_settings
-from endurance.sources.season import load_season_activities
+from endurance.pipeline.ingest import IngestResult, ingest, rebuild
+from endurance.pipeline.transform import run_dbt
+from endurance.sources.season import generate_season
 from endurance.storage.crypto import TokenCipher
 from endurance.storage.database import get_engine, session_scope
-from endurance.storage.models import ActivityRow, AthleteRow
+from endurance.storage.models import ActivityRow, AthleteRow, RawActivityPayload
 from endurance.storage.repository import SqlActivityRepository
 
 app = typer.Typer(help="Endurance Data Platform tasks.", no_args_is_help=True)
@@ -37,22 +41,56 @@ def _database_url() -> str:
 
 @app.command()
 def seed(athlete_id: int = DEMO_ATHLETE_ID) -> None:
-    """Store the demo season for an athlete. Safe to run again: it updates, never duplicates."""
+    """Land the demo season in the raw layer and build its activities. Safe to repeat."""
     try:
-        written = asyncio.run(_seed(_database_url(), athlete_id))
+        result = asyncio.run(_seed(_database_url(), athlete_id))
     except ProgrammingError as error:
         typer.echo(
             f"The tables are missing. Run `uv run alembic upgrade head` first.\n{error}", err=True
         )
         raise typer.Exit(code=1) from error
-    typer.echo(f"Saved {written} activities for athlete {athlete_id}.")
+    typer.echo(_describe(result))
+
+
+@app.command("rebuild")
+def rebuild_activities(athlete_id: int = DEMO_ATHLETE_ID, source: str = "demo") -> None:
+    """Delete one source's activities and rebuild them from the raw payloads."""
+    result = asyncio.run(_rebuild(_database_url(), athlete_id, source))
+    typer.echo(f"Rebuilt {result.saved} activities from raw ({result.rejected} rejected).")
+
+
+@app.command()
+def transform(select: str | None = None) -> None:
+    """Build the marts with dbt and run every data quality check.
+
+    A failed check stops the models after it, so the marts keep their last
+    good data, and the command exits with code 1. Example output:
+        ok    model  stg_activities
+        FAIL  test   within_range_stg_activities_average_heart_rate_bpm  1 row
+        skip  model  fct_activities
+    """
+    result = run_dbt(_database_url(), "build", select)
+    for node in result.nodes:
+        label = {"success": "ok", "pass": "ok", "fail": "FAIL", "skipped": "skip"}.get(
+            node.status, node.status
+        )
+        rows = f"  {node.failures} rows" if node.status == "fail" and node.failures else ""
+        typer.echo(f"{label:<5} {node.kind:<6} {node.name}{rows}")
+        if node.status == "error" and node.message:
+            typer.echo(f"      {node.message}", err=True)
+    if not result.ok:
+        typer.echo("Failing rows are saved in the quality schema.", err=True)
+        raise typer.Exit(code=1)
+    models = sum(1 for n in result.nodes if n.kind == "model")
+    tests = sum(1 for n in result.nodes if n.kind == "test")
+    typer.echo(f"Built {models} models, {tests} checks passed.")
 
 
 @app.command()
 def stats() -> None:
-    """Show how many athletes and activities are stored."""
-    athletes, activities = asyncio.run(_stats(_database_url()))
-    typer.echo(f"{athletes} athletes, {activities} activities")
+    """Show how much is stored in each layer."""
+    athletes, payloads, activities = asyncio.run(_stats(_database_url()))
+    typer.echo(f"{athletes} athletes, {payloads} raw payloads, {activities} activities")
 
 
 @app.command("generate-key")
@@ -82,21 +120,42 @@ def generate_key(env_file: str = ".env") -> None:
 # async database work and closes it when the work is done.
 
 
-async def _seed(database_url: str, athlete_id: int) -> int:
+async def _seed(database_url: str, athlete_id: int) -> IngestResult:
     async for session in session_scope(database_url):
-        repository = SqlActivityRepository(session)
-        await repository.ensure_athlete(athlete_id, name="Demo athlete", timezone="Europe/Berlin")
-        written = await repository.save_activities(athlete_id, "demo", load_season_activities())
+        await SqlActivityRepository(session).ensure_athlete(
+            athlete_id, name="Demo athlete", timezone="Europe/Berlin"
+        )
+        result = await ingest(session, athlete_id, "demo", generate_season())
     await get_engine(database_url).dispose()
-    return written
+    return result
 
 
-async def _stats(database_url: str) -> tuple[int, int]:
+async def _rebuild(database_url: str, athlete_id: int, source: str) -> IngestResult:
     async for session in session_scope(database_url):
-        athletes = await session.scalar(select(func.count()).select_from(AthleteRow)) or 0
-        activities = await session.scalar(select(func.count()).select_from(ActivityRow)) or 0
+        result = await rebuild(session, athlete_id, source)
     await get_engine(database_url).dispose()
-    return athletes, activities
+    return result
+
+
+async def _stats(database_url: str) -> tuple[int, int, int]:
+    async for session in session_scope(database_url):
+        counts = [
+            await session.scalar(select(func.count()).select_from(table)) or 0
+            for table in (AthleteRow, RawActivityPayload, ActivityRow)
+        ]
+    await get_engine(database_url).dispose()
+    return counts[0], counts[1], counts[2]
+
+
+def _describe(result: IngestResult) -> str:
+    """One line about an ingest, e.g.
+    "Received 154: 0 new or changed, 154 unchanged. Saved 0 activities, rejected 0."
+    """
+    return (
+        f"Received {result.received}: {result.landed} new or changed, "
+        f"{result.unchanged} unchanged. Saved {result.saved} activities, "
+        f"rejected {result.rejected}."
+    )
 
 
 if __name__ == "__main__":

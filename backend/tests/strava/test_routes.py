@@ -1,6 +1,7 @@
 """The connect flow end to end: our routes, a mocked Strava, the real test database."""
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -8,7 +9,7 @@ import httpx
 import pytest
 import respx
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from endurance import main
@@ -17,7 +18,8 @@ from endurance.config import Settings, get_settings
 from endurance.sources.strava import oauth
 from endurance.storage.connections import StravaConnectionStore
 from endurance.storage.crypto import TokenCipher
-from endurance.storage.models import StravaConnectionRow
+from endurance.storage.models import RawActivityPayload, StravaConnectionRow
+from endurance.storage.repository import SqlActivityRepository
 
 KEY = TokenCipher.generate_key()
 FULL_SCOPE = "read,activity:read_all"
@@ -153,3 +155,59 @@ async def test_declined_sign_ins_return_to_the_dashboard(client, params, outcome
     response = await client.get("/api/strava/callback", params={"state": state, **params})
 
     assert response.headers["location"] == f"/?strava={outcome}"
+
+
+# Sync and disconnect -----------------------------------------------------------
+
+ACTIVITIES = "https://www.strava.com/api/v3/athlete/activities"
+
+
+async def connected(session: AsyncSession) -> None:
+    """Store a connection directly, as if the sign-in had just finished."""
+    await SqlActivityRepository(session).ensure_athlete(strava.ATHLETE_ID, "A", "Europe/Berlin")
+    tokens = oauth.StravaTokens(
+        777, "access-1", "refresh-1", datetime(2099, 1, 1, tzinfo=UTC), FULL_SCOPE
+    )
+    await StravaConnectionStore(session, TokenCipher(KEY)).save(strava.ATHLETE_ID, tokens)
+
+
+def strava_run(item_id: int, start: str) -> dict[str, object]:
+    return {"id": item_id, "sport_type": "Run", "start_date": start, "moving_time": 3600}
+
+
+@pytest.mark.integration
+@pytest.mark.anyio
+@respx.mock
+async def test_the_second_sync_only_asks_for_what_is_new(client, session):
+    await connected(session)
+    route = respx.get(ACTIVITIES).mock(
+        side_effect=[
+            httpx.Response(200, json=[strava_run(1, "2026-11-28T06:31:00Z")]),
+            httpx.Response(200, json=[]),
+        ]
+    )
+
+    first = (await client.post("/api/strava/sync")).json()
+    second = (await client.post("/api/strava/sync")).json()
+
+    assert (first["landed"], first["saved"]) == (1, 1)
+    # The second request starts 3 days before the newest activity, not 180 days back.
+    after = int(route.calls[1].request.url.params["after"])
+    assert datetime.fromtimestamp(after, UTC) == datetime(2026, 11, 25, 6, 31, tzinfo=UTC)
+    assert second["received"] == 0
+
+
+@pytest.mark.integration
+@pytest.mark.anyio
+@respx.mock
+async def test_disconnect_deletes_the_raw_payloads_too(client, session):
+    await connected(session)
+    respx.get(ACTIVITIES).respond(json=[strava_run(1, "2026-11-28T06:31:00Z")])
+    respx.post(oauth.DEAUTHORIZE_URL).respond(200)
+    await client.post("/api/strava/sync")
+
+    response = await client.delete("/api/strava/connection")
+
+    assert response.status_code == 204
+    left = await session.scalar(select(func.count()).select_from(RawActivityPayload))
+    assert left == 0

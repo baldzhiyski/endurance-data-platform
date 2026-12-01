@@ -10,3 +10,6 @@ dist/
 .env
 .env.*
 !.env.example
+# dbt run output, when dbt is started by hand instead of through the CLI
+backend/dbt/target/
+backend/dbt/logs/

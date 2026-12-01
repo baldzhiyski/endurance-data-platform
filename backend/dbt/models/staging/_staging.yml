@@ -1,0 +1,74 @@
+version: 2
+
+# The data contract. Python already rejects impossible values (a negative
+# duration); these tests reject implausible ones that would distort the marts,
+# such as a heart rate of 400 bpm from a glitching strap. Any failure here
+# stops `dbt build` before the marts, which keep their last good version.
+
+models:
+  - name: stg_activities
+    description: One row per activity from the activities table, renamed for the marts.
+    data_tests:
+      - unique_combination:
+          columns: [athlete_id, source, source_id]
+    columns:
+      - name: activity_id
+        data_tests: [unique, not_null]
+      - name: athlete_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_athletes')
+                field: athlete_id
+      - name: source
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [demo, strava]
+      - name: sport
+        data_tests: [not_null]
+      - name: started_at
+        data_tests:
+          - not_null
+          - not_in_future
+      - name: moving_seconds
+        description: At most 48 hours; a longer recording is a watch left running.
+        data_tests:
+          - within_range:
+              min_value: 0
+              max_value: 172800
+      - name: distance_meters
+        data_tests:
+          - within_range:
+              min_value: 0
+              max_value: 1000000
+      - name: average_speed_mps
+        description: At most 40 m/s (144 km/h), faster than any human-powered sport.
+        data_tests:
+          - within_range:
+              min_value: 0
+              max_value: 40
+      - name: average_heart_rate_bpm
+        data_tests:
+          - within_range:
+              min_value: 25
+              max_value: 250
+      - name: maximum_heart_rate_bpm
+        data_tests:
+          - within_range:
+              min_value: 25
+              max_value: 250
+      - name: elevation_gain_meters
+        data_tests:
+          - within_range:
+              min_value: 0
+              max_value: 20000
+
+  - name: stg_athletes
+    description: One row per athlete.
+    columns:
+      - name: athlete_id
+        data_tests: [unique, not_null]
+      - name: timezone
+        data_tests: [not_null]

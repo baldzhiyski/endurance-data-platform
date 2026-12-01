@@ -1,0 +1,22 @@
+version: 2
+
+# Tables written by the Python side of the pipeline. dbt only reads them.
+sources:
+  - name: app
+    schema: public
+    tables:
+      - name: activities
+        description: One clean row per activity, built from raw payloads by endurance/pipeline/ingest.py.
+      - name: athletes
+        description: The athletes, with the timezone their training days are counted in.
+
+  - name: raw
+    schema: raw
+    tables:
+      - name: activity_payloads
+        description: Every provider payload exactly as received. Append-only.
+        # `dbt source freshness` warns when nothing has arrived for two days.
+        # It only warns: the demo season is landed once and then stays as it is.
+        loaded_at_field: ingested_at
+        freshness:
+          warn_after: { count: 2, period: day }

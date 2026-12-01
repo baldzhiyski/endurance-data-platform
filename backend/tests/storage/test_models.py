@@ -28,12 +28,22 @@ def test_rows_from_postgres_come_back_in_utc(demo: list[Activity]) -> None:
 
 
 def test_tables_can_be_created() -> None:
-    """A smoke test of the table definitions, on an in-memory SQLite database."""
+    """A smoke test of the table definitions, on an in-memory SQLite database.
+
+    SQLite has no schemas, so the raw tables are left out here; the migration
+    tests build them in PostgreSQL.
+    """
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    public = [table for table in Base.metadata.sorted_tables if table.schema is None]
+    Base.metadata.create_all(engine, tables=public)
 
     tables = inspect(engine)
-    assert set(tables.get_table_names()) == {"athletes", "activities", "strava_connections"}
+    assert set(tables.get_table_names()) == {
+        "athletes",
+        "activities",
+        "strava_connections",
+        "ingestion_cursors",
+    }
     constraints = tables.get_unique_constraints("activities")
     assert [c["column_names"] for c in constraints] == [["athlete_id", "source", "source_id"]]
 

@@ -48,9 +48,24 @@ Without `ENDURANCE_DATABASE_URL` the app reads the demo season from memory. To w
 docker compose up -d db
 $env:ENDURANCE_DATABASE_URL = "postgresql+psycopg://endurance:endurance@127.0.0.1:5432/endurance?sslmode=disable"
 uv run alembic upgrade head              # create or update the tables
-uv run python -m endurance.cli seed      # load the demo season
-uv run python -m endurance.cli stats     # count stored rows
+uv run python -m endurance.cli seed        # land the demo season in raw, build activities
+uv run python -m endurance.cli transform   # build the marts with dbt, run the quality checks
+uv run python -m endurance.cli stats       # count rows in each layer
 ```
+
+### Data pipeline
+
+Activities move through three layers in PostgreSQL:
+
+| Layer | Where | Built by | Holds |
+|---|---|---|---|
+| Raw (bronze) | `raw.activity_payloads` | `endurance/pipeline/ingest.py` | every provider payload exactly as received; a trigger rejects updates |
+| Clean (silver) | `public.activities` | `endurance/pipeline/ingest.py` | one normalized row per activity, rebuilt from the newest raw version |
+| Marts (gold) | `marts.*` | dbt, `backend/dbt/` | `fct_activities`, `dim_athletes`, `daily_training`, `weekly_training`, `daily_load` |
+
+Ingestion is idempotent. Each payload is hashed: an unchanged payload adds nothing, an edited one lands as a new raw version and updates its activity. A cursor per athlete and source holds the newest start time, so a Strava sync asks only for activities from 3 days before it. `uv run python -m endurance.cli rebuild` rebuilds the activities table from raw, and the reports come out identical.
+
+`transform` runs `dbt build`: models in dependency order, each followed by its tests. The tests in `dbt/models/staging/_staging.yml` are the data contract: ranges such as heart rate 25–250 bpm, uniqueness, no start times in the future. A failing test skips every model after it, so the marts keep their last good build, and the failing rows are stored in the `quality` schema. Integration tests check that `weekly_training` and `daily_load` give exactly the numbers the API computes in Python.
 
 After changing `endurance/storage/models.py`, generate a migration with `uv run alembic revision --autogenerate -m "what changed"`, read the file it writes in `migrations/versions/`, then upgrade.
 
@@ -91,13 +106,17 @@ backend/
     sources/demo.py       ten hand-checked activities for tests
     sources/season.py     a generated 26-week season for the demo dashboard
     storage/              tables, row mapping, repositories, database sessions
-    cli.py                seed and stats commands
-  migrations/             Alembic: env.py and one file per schema change
     api/                  routes, response schemas, shared dependencies, error handlers
+    pipeline/ingest.py    raw landing, versions, cursor, rebuilding activities from raw
+    pipeline/transform.py runs dbt and reads its results
+    cli.py                seed, transform, rebuild and stats commands
+  dbt/                    SQL models: staging views, marts, data quality tests
+  migrations/             Alembic: env.py and one file per schema change
   tests/
     domain/               rules, no HTTP, including property-based tests
     api/                  HTTP behavior through TestClient
     storage/              repository contract tests, PostgreSQL when configured
+    pipeline/             ingestion and dbt against the test database
     factories.py          builders for test activities
 frontend/src/
   main.tsx                bootstrap: query cache, theme

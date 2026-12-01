@@ -8,9 +8,12 @@ Example rows:
     athletes:   id=1, name="Demo athlete", timezone="Europe/Berlin"
     activities: id=1, athlete_id=1, source="demo", source_id=1042, sport="trail_run",
                 started_at=2026-11-28 06:31:00+00, moving_seconds=14700, ...
+    raw.activity_payloads: id=1, athlete_id=1, source="strava", source_id=1042,
+                payload={"id": 1042, "sport_type": "TrailRun", ...}, payload_sha256="9f2c..."
 """
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -18,10 +21,12 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     MetaData,
+    SmallInteger,
     String,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -100,3 +105,61 @@ class StravaConnectionRow(Base):
     connected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class RawActivityPayload(Base):
+    """The raw layer: every activity payload exactly as the provider sent it.
+
+    Rows are only ever added. A trigger in the database rejects UPDATE (see the
+    migration that creates this table), so what we received can always be
+    checked and the activities table can be rebuilt from it.
+
+    An edit at the provider arrives as a new row with a new hash; the newest
+    row (highest id) is the current version. Receiving an unchanged payload
+    again adds nothing, because of the unique constraint below.
+        id=1  source_id=1042  name "Morning run"   sha256 "9f2c..."
+        id=7  source_id=1042  name "Trail race"    sha256 "41ab..."   <- current
+    """
+
+    __tablename__ = "activity_payloads"
+    __table_args__ = (
+        UniqueConstraint(
+            "athlete_id", "source", "source_id", "payload_sha256", name="uq_raw_payload_version"
+        ),
+        # Finding the newest version of each activity: per activity, highest id.
+        Index("ix_raw_payloads_activity", "athlete_id", "source", "source_id", "id"),
+        {"schema": "raw"},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # CASCADE: deleting an athlete deletes everything received for them.
+    athlete_id: Mapped[int] = mapped_column(ForeignKey("athletes.id", ondelete="CASCADE"))
+    source: Mapped[str] = mapped_column(String(32))
+    source_id: Mapped[int] = mapped_column(BigInteger)
+    # Which payload shape this is, so a parser can tell old formats from new.
+    schema_version: Mapped[int] = mapped_column(SmallInteger)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    payload_sha256: Mapped[str] = mapped_column(String(64))
+    ingested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class IngestionCursor(Base):
+    """How far ingestion has got, per athlete and source.
+
+    high_watermark is the start time of the newest activity received so far.
+    The next Strava sync asks only for activities from shortly before it,
+    instead of the whole history again. Example:
+        athlete_id=1, source="strava", high_watermark=2026-11-28 06:31+00
+        -> next sync asks Strava for activities after 2026-11-25 06:31
+    """
+
+    __tablename__ = "ingestion_cursors"
+
+    athlete_id: Mapped[int] = mapped_column(
+        ForeignKey("athletes.id", ondelete="CASCADE"), primary_key=True
+    )
+    source: Mapped[str] = mapped_column(String(32), primary_key=True)
+    high_watermark: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

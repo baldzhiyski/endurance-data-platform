@@ -1,30 +1,28 @@
-"""Import an athlete's recent Strava activities into the repository.
+"""Fetch an athlete's Strava activities for one time window.
 
-One sync, step by step:
+One fetch, step by step:
   1. load the stored tokens; refresh and store them again if they expire soon
-  2. read the window [now - days, now] from Strava, page by page
-  3. map each activity and run it through normalize_activity, like demo data
-  4. upsert them under source "strava": running a sync twice changes nothing
+  2. read the window [after, now] from Strava, page by page
+  3. return the activities exactly as Strava sent them
 
-Example result for days=180 on a small account:
-    SyncResult(fetched=37, saved=36, skipped=1, ...)   # one activity had bad data
+Storing them is the pipeline's job (endurance/pipeline/ingest.py): it keeps
+these payloads unchanged in the raw layer and builds activities from them.
+The route in api/strava.py chooses the window and joins the two.
 """
 
 import asyncio
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from datetime import UTC, datetime
+from typing import Any, Protocol
 
 import httpx
 
-from endurance.domain.errors import InvalidActivityError
-from endurance.domain.training import normalize_activity
 from endurance.sources.strava import oauth
 from endurance.sources.strava.client import Sleep, StravaClient
-from endurance.sources.strava.mapping import to_summary
-from endurance.storage.repository import ActivityRepository
 
 SOURCE = "strava"
+
+# The window of a first import, when nothing has been imported yet.
+DEFAULT_BACKFILL_DAYS = 180
 
 
 class TokenStore(Protocol):
@@ -39,27 +37,17 @@ class NotConnectedError(Exception):
     """The athlete has not connected Strava yet."""
 
 
-@dataclass(frozen=True)
-class SyncResult:
-    fetched: int  # activities Strava returned
-    saved: int  # activities stored
-    skipped: int  # activities with data the domain rejects, e.g. a negative duration
-    after: datetime
-    before: datetime
-
-
-async def sync_recent(
+async def fetch_window(
     http: httpx.AsyncClient,
     client_id: str,
     client_secret: str,
     store: TokenStore,
-    repository: ActivityRepository,
     athlete_id: int,
-    days: int,
+    after: datetime,
     now: datetime | None = None,
     sleep: Sleep | None = None,
-) -> SyncResult:
-    """Import the last `days` days of an athlete's Strava activities."""
+) -> list[dict[str, Any]]:
+    """The athlete's Strava activities that started between `after` and now, as raw JSON."""
     tokens = await store.load(athlete_id)
     if tokens is None:
         raise NotConnectedError("Connect Strava first.")
@@ -70,15 +58,4 @@ async def sync_recent(
         await store.save(athlete_id, tokens)
 
     client = StravaClient(http, tokens.access_token, sleep or asyncio.sleep)
-    after = current - timedelta(days=days)
-    raw = await client.activities_between(after, current)
-
-    activities = []
-    skipped = 0
-    for item in raw:
-        try:
-            activities.append(normalize_activity(to_summary(item)))
-        except (InvalidActivityError, KeyError, ValueError, TypeError):
-            skipped += 1
-    saved = await repository.save_activities(athlete_id, SOURCE, activities)
-    return SyncResult(fetched=len(raw), saved=saved, skipped=skipped, after=after, before=current)
+    return await client.activities_between(after, current)

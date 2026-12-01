@@ -1,4 +1,4 @@
-"""Retries, rate limits and the sync itself, against a mocked Strava."""
+"""Retries, rate limits and fetching a window, against a mocked Strava."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -15,8 +15,7 @@ from endurance.sources.strava.client import (
     rate_limit_reset,
 )
 from endurance.sources.strava.http import new_http_client
-from endurance.sources.strava.sync import NotConnectedError, sync_recent
-from endurance.storage.repository import InMemoryActivityRepository
+from endurance.sources.strava.sync import NotConnectedError, fetch_window
 
 pytestmark = pytest.mark.anyio
 
@@ -116,7 +115,7 @@ def test_rate_limit_reset_time(usage, expected):
     assert rate_limit_reset(response, NOW) == expected
 
 
-# Sync ----------------------------------------------------------------------
+# Fetching a window -----------------------------------------------------------
 
 
 class FakeStore:
@@ -137,34 +136,20 @@ def tokens(expires_at: datetime) -> oauth.StravaTokens:
 
 
 @respx.mock
-async def test_sync_imports_under_the_strava_source_and_skips_bad_data():
-    respx.get(ACTIVITIES).respond(json=[run(1), run(2), run(3, moving_time=-5)])
-    repository = InMemoryActivityRepository()
+async def test_fetch_returns_stravas_json_unchanged_for_the_raw_layer():
+    sent = [run(1, name="Morning run", kudos_count=3), run(2)]
+    route = respx.get(ACTIVITIES).respond(json=sent)
     store = FakeStore(tokens(NOW + timedelta(hours=5)))
 
     async with new_http_client() as http:
-        result = await sync_recent(http, "id", "secret", store, repository, 1, 30, now=NOW)
+        found = await fetch_window(http, "id", "secret", store, 1, WINDOW[0], now=NOW)
 
-    assert (result.fetched, result.saved, result.skipped) == (3, 2, 1)
-    assert [a.source_id for a in await repository.list_activities(1, "strava")] == [1, 2]
-    assert await repository.list_activities(1, "demo") == []
-
-
-@respx.mock
-async def test_sync_twice_keeps_one_copy():
-    respx.get(ACTIVITIES).respond(json=[run(1), run(2)])
-    repository = InMemoryActivityRepository()
-    store = FakeStore(tokens(NOW + timedelta(hours=5)))
-
-    async with new_http_client() as http:
-        for _ in range(2):
-            await sync_recent(http, "id", "secret", store, repository, 1, 30, now=NOW)
-
-    assert len(await repository.list_activities(1, "strava")) == 2
+    assert found == sent  # every field kept, even ones the app does not use yet
+    assert route.calls.last.request.url.params["after"] == str(int(WINDOW[0].timestamp()))
 
 
 @respx.mock
-async def test_sync_refreshes_an_expiring_token_and_stores_the_new_one():
+async def test_fetch_refreshes_an_expiring_token_and_stores_the_new_one():
     refresh = respx.post(oauth.TOKEN_URL).respond(
         json={"access_token": "access-2", "refresh_token": "refresh-2", "expires_at": 1_900_000_000}
     )
@@ -172,16 +157,14 @@ async def test_sync_refreshes_an_expiring_token_and_stores_the_new_one():
     store = FakeStore(tokens(NOW + timedelta(minutes=2)))  # expires within 5 minutes
 
     async with new_http_client() as http:
-        await sync_recent(http, "id", "secret", store, InMemoryActivityRepository(), 1, 30, now=NOW)
+        await fetch_window(http, "id", "secret", store, 1, WINDOW[0], now=NOW)
 
     assert refresh.called
     assert activities.calls.last.request.headers["Authorization"] == "Bearer access-2"
     assert store.tokens is not None and store.tokens.refresh_token == "refresh-2"
 
 
-async def test_sync_without_a_connection_says_so():
+async def test_fetch_without_a_connection_says_so():
     async with new_http_client() as http:
         with pytest.raises(NotConnectedError):
-            await sync_recent(
-                http, "id", "secret", FakeStore(None), InMemoryActivityRepository(), 1, 30
-            )
+            await fetch_window(http, "id", "secret", FakeStore(None), 1, WINDOW[0])
