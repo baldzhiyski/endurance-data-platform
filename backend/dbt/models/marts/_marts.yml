@@ -20,30 +20,35 @@ models:
     description: Sessions, time, distance and climb per athlete, source, day and sport.
     data_tests:
       - unique_combination:
-          columns: [athlete_id, source, local_date, sport]
+          arguments:
+            columns: [athlete_id, source, local_date, sport]
 
   - name: weekly_training
     description: Weekly totals per sport, with the same rules as the API's summarize_sport.
     data_tests:
       - unique_combination:
-          columns: [athlete_id, source, week_start, sport]
+          arguments:
+            columns: [athlete_id, source, week_start, sport]
     columns:
       - name: moving_seconds
         description: At most the 604,800 seconds a week has.
         data_tests:
           - within_range:
-              min_value: 0
-              max_value: 604800
+              arguments:
+                min_value: 0
+                max_value: 604800
 
   - name: daily_load
     description: Acute (7-day) and chronic (28-day) load for every day, rest days included.
     data_tests:
       - unique_combination:
-          columns: [athlete_id, source, local_date]
+          arguments:
+            columns: [athlete_id, source, local_date]
     columns:
       - name: acute_chronic_ratio
         description: 7 days of the last 28 can be at most all of it, so the ratio is at most 4.
         data_tests:
           - within_range:
-              min_value: 0
-              max_value: 4
+              arguments:
+                min_value: 0
+                max_value: 4

@@ -2,7 +2,7 @@
 
 From backend/, with ENDURANCE_DATABASE_URL set and migrations applied:
 
-    uv run python -m endurance.cli seed        land the 26-week demo season in raw, build activities
+    uv run python -m endurance.cli seed        land the demo year in raw, build activities
     uv run python -m endurance.cli transform   build the marts with dbt and run the quality checks
     uv run python -m endurance.cli rebuild     rebuild the activities table from the raw layer
     uv run python -m endurance.cli stats       count what is stored in each layer
@@ -20,7 +20,7 @@ from sqlalchemy.exc import ProgrammingError
 
 from endurance.api.dependencies import DEMO_ATHLETE_ID
 from endurance.config import get_settings
-from endurance.pipeline.ingest import IngestResult, ingest, rebuild
+from endurance.pipeline.ingest import IngestResult, forget, ingest, rebuild
 from endurance.pipeline.transform import run_dbt
 from endurance.sources.season import generate_season
 from endurance.storage.crypto import TokenCipher
@@ -40,10 +40,15 @@ def _database_url() -> str:
 
 
 @app.command()
-def seed(athlete_id: int = DEMO_ATHLETE_ID) -> None:
-    """Land the demo season in the raw layer and build its activities. Safe to repeat."""
+def seed(athlete_id: int = DEMO_ATHLETE_ID, replace: bool = False) -> None:
+    """Land the demo season in the raw layer and build its activities. Safe to repeat.
+
+    --replace first deletes the stored demo data (raw, activities, cursor), for
+    when the generator in sources/season.py has changed: otherwise activities
+    the new season no longer has would stay behind.
+    """
     try:
-        result = asyncio.run(_seed(_database_url(), athlete_id))
+        result = asyncio.run(_seed(_database_url(), athlete_id, replace))
     except ProgrammingError as error:
         typer.echo(
             f"The tables are missing. Run `uv run alembic upgrade head` first.\n{error}", err=True
@@ -66,7 +71,7 @@ def transform(select: str | None = None) -> None:
     A failed check stops the models after it, so the marts keep their last
     good data, and the command exits with code 1. Example output:
         ok    model  stg_activities
-        FAIL  test   within_range_stg_activities_average_heart_rate_bpm  1 row
+        FAIL  test   within_range_stg_activities_average_heart_rate_bpm__250__25  1 row
         skip  model  fct_activities
     """
     result = run_dbt(_database_url(), "build", select)
@@ -74,7 +79,9 @@ def transform(select: str | None = None) -> None:
         label = {"success": "ok", "pass": "ok", "fail": "FAIL", "skipped": "skip"}.get(
             node.status, node.status
         )
-        rows = f"  {node.failures} rows" if node.status == "fail" and node.failures else ""
+        rows = ""
+        if node.status == "fail" and node.failures:
+            rows = f"  {node.failures} row{'s' if node.failures != 1 else ''}"
         typer.echo(f"{label:<5} {node.kind:<6} {node.name}{rows}")
         if node.status == "error" and node.message:
             typer.echo(f"      {node.message}", err=True)
@@ -120,11 +127,13 @@ def generate_key(env_file: str = ".env") -> None:
 # async database work and closes it when the work is done.
 
 
-async def _seed(database_url: str, athlete_id: int) -> IngestResult:
+async def _seed(database_url: str, athlete_id: int, replace: bool) -> IngestResult:
     async for session in session_scope(database_url):
         await SqlActivityRepository(session).ensure_athlete(
             athlete_id, name="Demo athlete", timezone="Europe/Berlin"
         )
+        if replace:
+            await forget(session, athlete_id, "demo")
         result = await ingest(session, athlete_id, "demo", generate_season())
     await get_engine(database_url).dispose()
     return result
@@ -149,7 +158,7 @@ async def _stats(database_url: str) -> tuple[int, int, int]:
 
 def _describe(result: IngestResult) -> str:
     """One line about an ingest, e.g.
-    "Received 154: 0 new or changed, 154 unchanged. Saved 0 activities, rejected 0."
+    "Received 297: 0 new or changed, 297 unchanged. Saved 0 activities, rejected 0."
     """
     return (
         f"Received {result.received}: {result.landed} new or changed, "
